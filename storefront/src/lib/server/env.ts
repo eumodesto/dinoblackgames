@@ -73,7 +73,7 @@ export const env = {
   get supabaseAnonKey() {
     return process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
   },
-  /** Configuração do Resend; a chave nunca é persistida no banco. */
+  /** Reserva do Resend: a chave principal é a digitada no painel (cifrada no banco, ver getResendKey). */
   get resendApiKey() {
     return process.env.RESEND_API_KEY ?? "";
   },

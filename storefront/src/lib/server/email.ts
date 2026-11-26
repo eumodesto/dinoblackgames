@@ -2,6 +2,7 @@ import "server-only";
 import { EMAIL_TEMPLATES, EMAIL_TEMPLATE_KEYS, defaultTemplate, validSendAfter, type EmailTemplate, type EmailTemplateKey } from "@/lib/email-templates";
 import { env } from "./env";
 import { renderBrandedEmail, type EmailItem, type EmailTotals } from "./email-layout";
+import { hintSecret, openSecret } from "./secret-box";
 import { getSql } from "./sql";
 
 export { EMAIL_TEMPLATE_KEYS, type EmailTemplate, type EmailTemplateKey };
@@ -76,6 +77,31 @@ export async function getEmailConfig(): Promise<EmailConfig> {
 }
 export { parseList as parseEmailList };
 
+export const RESEND_KEY_SETTING = "resend_api_key";
+export type ResendKeyInfo = { key: string; source: "admin" | "env" | null; hint: string | null; unreadable: boolean };
+
+/**
+ * Chave do Resend: a digitada no painel (cifrada em store_settings) tem prioridade; a RESEND_API_KEY do ambiente fica como reserva.
+ * `unreadable` avisa quando há chave salva que não abre (a chave de cifra do servidor mudou).
+ */
+export async function getResendKey(): Promise<ResendKeyInfo> {
+  let unreadable = false;
+  try {
+    const sql = await getSql();
+    const rows = await sql.query<{ value: { sealed?: unknown } | null }>("select value from store_settings where key = $1 limit 1", [RESEND_KEY_SETTING]);
+    const sealed = rows[0]?.value?.sealed;
+    if (typeof sealed === "string" && sealed) {
+      const key = openSecret(sealed);
+      if (key) return { key, source: "admin", hint: hintSecret(key), unreadable: false };
+      unreadable = true;
+    }
+  } catch {
+    // banco indisponível: segue para a variável de ambiente
+  }
+  const envKey = env.resendApiKey;
+  return envKey ? { key: envKey, source: "env", hint: hintSecret(envKey), unreadable } : { key: "", source: null, hint: null, unreadable };
+}
+
 function interpolate(value: string, variables: Record<string, unknown>, escape: boolean) {
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
   return value.replace(/{{\s*([a-zA-Z0-9_]+)\s*}}/g, (_, key: string) => {
@@ -105,10 +131,10 @@ export async function renderEmail(key: EmailTemplateKey, input: RenderInput = {}
   return { subject, html, template };
 }
 
-async function deliver(to: string[], subject: string, html: string, config: EmailConfig) {
+async function deliver(apiKey: string, to: string[], subject: string, html: string, config: EmailConfig) {
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
-    headers: { Authorization: `Bearer ${env.resendApiKey}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({ from: config.from, to, subject, html, ...(config.replyTo ? { reply_to: config.replyTo } : {}) }),
     signal: AbortSignal.timeout(15000),
   });
@@ -117,28 +143,28 @@ async function deliver(to: string[], subject: string, html: string, config: Emai
 
 /** Envia um template para um destinatário (cliente ou usuário do painel). */
 export async function sendTransactionalEmail(input: { to: string; template: EmailTemplateKey; variables?: Record<string, unknown>; items?: EmailItem[]; totals?: EmailTotals }) {
-  const config = await getEmailConfig();
-  if (!env.resendApiKey || !config.from) return { sent: false, reason: "not_configured" as const };
+  const [config, { key }] = await Promise.all([getEmailConfig(), getResendKey()]);
+  if (!key || !config.from) return { sent: false, reason: "not_configured" as const };
   const { subject, html, template } = await renderEmail(input.template, { variables: input.variables, items: input.items, totals: input.totals });
   if (!template.enabled) return { sent: false, reason: "disabled" as const };
-  await deliver([input.to], subject, html, config);
+  await deliver(key, [input.to], subject, html, config);
   return { sent: true as const };
 }
 
 /** Envia um template para toda a equipe cadastrada em Integrações → Resend. */
 export async function sendAdminEmail(input: { template: EmailTemplateKey; variables?: Record<string, unknown>; items?: EmailItem[]; totals?: EmailTotals }) {
-  const config = await getEmailConfig();
-  if (!env.resendApiKey || !config.from) return { sent: false, reason: "not_configured" as const };
+  const [config, { key }] = await Promise.all([getEmailConfig(), getResendKey()]);
+  if (!key || !config.from) return { sent: false, reason: "not_configured" as const };
   if (config.adminRecipients.length === 0) return { sent: false, reason: "no_recipients" as const };
   const { subject, html, template } = await renderEmail(input.template, { variables: input.variables, items: input.items, totals: input.totals });
   if (!template.enabled) return { sent: false, reason: "disabled" as const };
-  await deliver(config.adminRecipients, subject, html, config);
+  await deliver(key, config.adminRecipients, subject, html, config);
   return { sent: true as const };
 }
 
 export async function resendConfigured() {
-  const config = await getEmailConfig();
-  return Boolean(env.resendApiKey && config.from);
+  const [config, { key }] = await Promise.all([getEmailConfig(), getResendKey()]);
+  return Boolean(key && config.from);
 }
 
 /** Dados de exemplo para pré-visualização e e-mails de teste. */

@@ -6,7 +6,7 @@ const input = "mt-1 h-11 w-full rounded-xl border border-zinc-700 bg-zinc-950 px
 const label = "text-xs font-bold uppercase tracking-wide text-zinc-400";
 
 /** Imagem por envio (arquivo vira WebP no bucket público) ou por link. Mostra a pré-visualização e permite remover. */
-export function AdminImageField({ title, value, onChange, placeholder, uploadName = "imagem", ratio = "aspect-[16/7]" }: { title: string; value: string; onChange: (value: string) => void; placeholder?: string; /** Base do nome do arquivo no armazenamento (vira parte do endereço da imagem). */ uploadName?: string; /** Proporção da pré-visualização (classe do Tailwind). */ ratio?: string }) {
+export function AdminImageField({ title, value, onChange, placeholder, uploadName = "imagem", ratio = "aspect-[16/7]", origin = "outro" }: { title: string; value: string; onChange: (value: string) => void; placeholder?: string; /** Base do nome do arquivo no armazenamento (vira parte do endereço da imagem). */ uploadName?: string; /** Proporção da pré-visualização (classe do Tailwind). */ ratio?: string; /** Onde a imagem foi enviada (filtro da Galeria). */ origin?: "categoria" | "destaque" | "banner" | "outro" }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -19,6 +19,7 @@ export function AdminImageField({ title, value, onChange, placeholder, uploadNam
     try {
       const body = new FormData();
       body.set("name", uploadName);
+      body.set("origin", origin);
       body.append("files", file);
       const response = await fetch("/api/admin/uploads", { method: "POST", body });
       const data = await response.json().catch(() => ({}));

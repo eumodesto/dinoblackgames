@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { handle, json, requireAdminSession } from "@/lib/server/api";
 import { env } from "@/lib/server/env";
 import { slugify } from "@/lib/catalog-normalize";
+import { isMediaOrigin, publicMediaUrl, recordMedia, type MediaOrigin } from "@/lib/server/media";
 
 export const runtime = "nodejs";
 
@@ -12,6 +13,7 @@ const BUCKET = "produtos";
 /**
  * Upload de imagens de produto: reduz (máx. 1600 px), converte para WebP e grava no bucket público
  * com nome SEO `<produto>-<código>.webp`. Devolve a URL pública, as dimensões e o tamanho final.
+ * Toda imagem enviada fica registrada na Galeria (media_assets), com a origem informada no campo `origin`.
  */
 export async function POST(req: Request) {
   return handle(async () => {
@@ -22,6 +24,8 @@ export async function POST(req: Request) {
     const form = await req.formData();
     const productName = String(form.get("name") ?? "").trim();
     const slug = slugify(productName).slice(0, 80).replace(/-+$/, "") || "produto";
+    const originRaw = form.get("origin");
+    const origin: MediaOrigin = isMediaOrigin(originRaw) ? originRaw : "produto";
     const files = form.getAll("files").filter((f): f is File => f instanceof File);
     if (files.length === 0) return json({ error: "Nenhuma imagem enviada." }, 400);
     if (files.length > 10) return json({ error: "Envie até 10 imagens por vez." }, 400);
@@ -50,7 +54,8 @@ export async function POST(req: Request) {
         console.error("[upload] storage:", res.status, (await res.text()).slice(0, 200));
         return json({ error: "Falha ao salvar a imagem no armazenamento." }, 502);
       }
-      uploaded.push({ url: `${env.supabaseUrl}/storage/v1/object/public/${BUCKET}/${path}`, alt: productName, width: out.info.width, height: out.info.height, bytes: out.info.size });
+      await recordMedia({ bucket: BUCKET, path, name: file.name.slice(0, 200), alt: productName, origin, mimeType: "image/webp", width: out.info.width, height: out.info.height, bytes: out.info.size });
+      uploaded.push({ url: publicMediaUrl(BUCKET, path), alt: productName, width: out.info.width, height: out.info.height, bytes: out.info.size });
     }
     return json({ files: uploaded });
   });

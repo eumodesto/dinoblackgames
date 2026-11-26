@@ -11,7 +11,6 @@ function installmentValue(price: number) {
 
 export function ShopProductCard({ product, priority = false }: { product: ShopItem; priority?: boolean }) {
   const isUnique = product.condition === "seminovo" || product.condition === "raridade";
-  const lowStock = product.stockLeft != null && product.stockLeft > 0;
 
   return (
     <Link
@@ -67,11 +66,8 @@ export function ShopProductCard({ product, priority = false }: { product: ShopIt
           {MAX_INSTALLMENTS}x de {formatBRL(installmentValue(product.price))} sem juros
         </p>
 
-        <div className="mt-1.5 flex items-center justify-between gap-2 sm:mt-2">
-          <span className="text-[11px] font-bold text-dino-red">
-            {isUnique ? "Unidade única" : lowStock ? `Só ${product.stockLeft} no estoque` : "Em estoque"}
-          </span>
-          <span className="hidden text-xs font-black text-white transition-transform duration-300 group-hover:translate-x-0.5 sm:inline">
+        <div className="mt-2 hidden items-center justify-end sm:flex">
+          <span className="text-xs font-black text-white transition-transform duration-300 group-hover:translate-x-0.5">
             Ver produto →
           </span>
         </div>

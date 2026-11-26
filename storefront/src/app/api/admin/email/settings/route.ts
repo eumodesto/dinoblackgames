@@ -1,7 +1,14 @@
 import { EMAIL_TEMPLATES, EMAIL_TEMPLATE_KEYS, EMAIL_VARIABLES, PAY_WINDOW_MINUTES, SEND_AFTER_MAX, SEND_AFTER_MIN, validSendAfter, type EmailTemplate } from "@/lib/email-templates";
 import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
-import { getEmailConfig, getEmailTemplates, parseEmailList, renderEmail, resendConfigured, sampleEmailData, sendTransactionalEmail } from "@/lib/server/email";
+import { getEmailConfig, getEmailTemplates, getResendKey, parseEmailList, renderEmail, RESEND_KEY_SETTING, resendConfigured, sampleEmailData, sendTransactionalEmail } from "@/lib/server/email";
+import { canSealSecrets, hintSecret, sealSecret } from "@/lib/server/secret-box";
 import { getSql } from "@/lib/server/sql";
+
+/** O que o painel pode ver da chave: de onde vem e uma pista (nunca o valor). */
+async function keyStatus() {
+  const { source, hint, unreadable } = await getResendKey();
+  return { keySource: source, keyHint: hint, keyUnreadable: unreadable };
+}
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +55,7 @@ export const GET = () => handle(async () => {
   return json({
     integration: rows[0] ?? { provider: "resend", status: "not_configured", last_checked_at: null, notes: null },
     configured: await resendConfigured(),
+    ...(await keyStatus()),
     from: config.from,
     replyTo: config.replyTo,
     adminRecipients: config.adminRecipients,
@@ -65,7 +73,11 @@ export const PATCH = (req: Request) => handle(async () => {
   // Templates e remetente são salvos em telas diferentes: cada um só muda quando vem na requisição.
   const hasTemplates = body.templates !== undefined;
   const hasSender = body.from !== undefined || body.replyTo !== undefined || body.adminRecipients !== undefined;
-  if (!hasTemplates && !hasSender) return json({ error: "Nada para salvar." }, 400);
+  const removeKey = body.removeApiKey === true;
+  const newKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
+  if (!hasTemplates && !hasSender && !newKey && !removeKey) return json({ error: "Nada para salvar." }, 400);
+  if (newKey && !/^re_[A-Za-z0-9_-]{10,200}$/.test(newKey)) return json({ error: "A chave do Resend começa com re_ e não tem espaços." }, 400);
+  if (newKey && !canSealSecrets()) return json({ error: "Este ambiente não consegue guardar a chave com segurança: falta SUPABASE_SERVICE_ROLE_KEY (ou SETTINGS_ENCRYPTION_KEY) no servidor." }, 503);
   const templates = hasTemplates ? cleanTemplates(body.templates) : null;
   if (hasTemplates && !templates) return json({ error: "Template inválido: confira assunto, título, texto e o link do botão." }, 400);
   const current = await getEmailConfig();
@@ -86,12 +98,17 @@ export const PATCH = (req: Request) => handle(async () => {
     await upsert(sql, "email_templates", { ...(saved[0]?.value ?? {}), ...templates });
   }
   if (hasSender) await upsert(sql, "email_config", { from, replyTo, adminRecipients });
+  // A chave só entra cifrada; a resposta nunca devolve o valor.
+  if (newKey) await upsert(sql, RESEND_KEY_SETTING, { sealed: sealSecret(newKey), hint: hintSecret(newKey), updatedAt: new Date().toISOString() });
+  else if (removeKey) await sql.query("delete from store_settings where key = $1", [RESEND_KEY_SETTING]);
   const configured = await resendConfigured();
+  const status = await keyStatus();
+  const keyNote = status.keySource === "admin" ? "chave salva no painel (cifrada)" : status.keySource === "env" ? "chave da variável RESEND_API_KEY" : "sem chave";
   await sql.query(
     "update integrations set provider = $1, status = $2::integration_status, last_checked_at = now(), notes = $3 where domain = $4",
-    ["resend", configured ? "active" : "not_configured", `Remetente configurado: ${from ? "sim" : "não"}. A chave permanece fora do banco.`, "email"],
+    ["resend", configured ? "active" : "not_configured", `Remetente configurado: ${from ? "sim" : "não"}; ${keyNote}.`, "email"],
   );
-  return json({ ok: true, ...(templates ? { templates: await getEmailTemplates() } : {}), from, replyTo, adminRecipients, configured });
+  return json({ ok: true, ...(templates ? { templates: await getEmailTemplates() } : {}), from, replyTo, adminRecipients, configured, ...status });
 });
 
 export const POST = (req: Request) => handle(async () => {
@@ -113,6 +130,6 @@ export const POST = (req: Request) => handle(async () => {
   if (!to || !to.includes("@")) return json({ error: "Informe um e-mail de destino válido." }, 400);
   const result = await sendTransactionalEmail({ to, template: key, ...sample });
   if (!result.sent && result.reason === "disabled") return json({ error: "Este template está desativado. Ative-o para enviar o teste." }, 409);
-  if (!result.sent) return json({ error: "O Resend ainda não está configurado no ambiente da aplicação.", reason: result.reason }, 503);
+  if (!result.sent) return json({ error: "O Resend ainda não está configurado: salve a chave e o remetente em Integrações → Resend.", reason: result.reason }, 503);
   return json({ ok: true, message: "E-mail de teste enviado." });
 });

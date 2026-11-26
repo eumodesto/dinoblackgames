@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Box, ChevronRight, LayoutDashboard, LogOut, Moon, Search, Settings, ShoppingBag, Store, Sun, Tag, Ticket, UserRound, Users, X } from "lucide-react";
+import { Box, ChevronRight, Images, LayoutDashboard, LogOut, Moon, Search, Settings, ShoppingBag, Store, Sun, Tag, Ticket, UserRound, Users, X } from "lucide-react";
 import "@fontsource-variable/manrope";
 import "@/app/admin/admin-glass.css";
 import { GROUPS } from "./AdminSidebar";
@@ -16,6 +16,7 @@ const DOCK = [
   { href: "/admin/pedidos", label: "Pedidos", short: "Pedidos", icon: ShoppingBag },
   { href: "/admin/produtos", label: "Produtos", short: "Produtos", icon: Box },
   { href: "/admin/categorias", label: "Categorias", short: "Categ.", icon: Tag },
+  { href: "/admin/galeria", label: "Galeria", short: "Galeria", icon: Images },
   { href: "/admin/cupons", label: "Cupons", short: "Cupons", icon: Ticket },
   { href: "/admin/usuarios", label: "Usuários", short: "Usuários", icon: Users },
   { href: "/admin/configuracoes", label: "Configurações", short: "Config.", icon: Settings },
