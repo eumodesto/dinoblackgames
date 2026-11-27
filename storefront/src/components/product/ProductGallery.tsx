@@ -47,7 +47,6 @@ export function ProductGallery({ images: allImages, badge }: { images: GalleryIm
   }
 
   const go = (dir: number) => setIndex((i) => (i + dir + total) % total);
-  const scrollStrip = (dir: number) => strip.current?.scrollBy({ left: dir * strip.current.clientWidth * 0.8, behavior: "smooth" });
 
   function onKey(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key === "ArrowLeft") go(-1);
@@ -150,10 +149,11 @@ export function ProductGallery({ images: allImages, badge }: { images: GalleryIm
               </li>
             ))}
           </ul>
+          {/* Trocam a foto (a miniatura ativa rola até ficar visível): funcionam mesmo quando todas cabem na faixa. */}
           {total > 4 && (
             <>
-              <button type="button" aria-label="Rolar fotos para a esquerda" onClick={() => scrollStrip(-1)} className="absolute left-0 top-1/2 hidden h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-gray-800 shadow-md transition hover:bg-dino-red hover:text-white sm:grid">‹</button>
-              <button type="button" aria-label="Rolar fotos para a direita" onClick={() => scrollStrip(1)} className="absolute right-0 top-1/2 hidden h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-gray-800 shadow-md transition hover:bg-dino-red hover:text-white sm:grid">›</button>
+              <button type="button" aria-label="Foto anterior" onClick={() => go(-1)} className="absolute left-0 top-1/2 hidden h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-gray-800 shadow-md transition hover:bg-dino-red hover:text-white sm:grid">‹</button>
+              <button type="button" aria-label="Próxima foto" onClick={() => go(1)} className="absolute right-0 top-1/2 hidden h-8 w-8 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-gray-800 shadow-md transition hover:bg-dino-red hover:text-white sm:grid">›</button>
             </>
           )}
         </div>
