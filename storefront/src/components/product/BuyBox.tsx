@@ -10,6 +10,15 @@ import { waLink } from "@/lib/whatsapp";
 import { colorSwatch, isColorOption, isHex, type AddonLine, type AddonSelection, type OptionDisplay } from "@/lib/variant-options";
 import { useVariantImage } from "./variant-image";
 
+/** Cor clara (branco, amarelo...) pede o ✓ escuro; nomes de cor sem hex ficam com o ✓ branco e sombra. */
+function lightSwatch(color: string): boolean {
+  const hex = color.trim().replace("#", "");
+  if (!/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(hex)) return /^(white|branco|#fff)/i.test(color.trim());
+  const full = hex.length === 3 ? hex.split("").map((c) => c + c).join("") : hex;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 170;
+}
+
 const CONDITION_LABEL: Record<string, string> = {
   novo: "Novo",
   seminovo: "Seminovo · unidade única",
@@ -113,6 +122,7 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
   const variant = (product.variants ?? []).find((v) => Object.entries(selected).every(([key, value]) => v.options[key] === value));
   // Escolher um valor que não existe junto com as outras escolhas (ex.: 16 GB só em Novo) leva às demais opções da primeira variação que tem esse valor.
   function chooseOption(id: string, label: string) {
+    if (selected[id] !== label) showPhotosOnMobile(id);
     setSelected((s) => {
       const next = { ...s, [id]: label };
       const all = product.variants ?? [];
@@ -120,6 +130,16 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
       const alt = all.find((v) => v.options[id] === label && v.available > 0) ?? all.find((v) => v.options[id] === label);
       return alt ? { ...next, ...Object.fromEntries(Object.entries(alt.options).filter(([k]) => k in next)) } : next;
     });
+  }
+  /** No celular a galeria fica acima do quadro de compra: ao trocar a cor (ou a opção das fotos), sobe até ela para mostrar as fotos novas. */
+  function showPhotosOnMobile(id: string) {
+    const option = product.options.find((o) => o.id === id);
+    if (!option || (id !== product.imageOption && !isColorOption(option.id, option.name))) return;
+    if (!window.matchMedia("(max-width: 1023px)").matches) return;
+    const gallery = document.querySelector<HTMLElement>("[data-product-gallery]");
+    if (!gallery || gallery.getBoundingClientRect().bottom > window.innerHeight * 0.45) return; // já está bem à vista
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    gallery.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
   }
   // Os adicionais somam no preço (cartão, Pix e original), como o checkout cobra.
   const basePrice = variant?.price ?? product.price;
@@ -366,7 +386,7 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
               })}
             </div>
           ) : (
-          <div role="radiogroup" aria-labelledby={`opt-${option.id}`} className={`flex flex-wrap ${isColor ? "gap-3" : "gap-2"}`}>
+          <div role="radiogroup" aria-labelledby={`opt-${option.id}`} className={`flex ${isColor ? "" : "flex-wrap "}${isColor ? "-mx-5 snap-x scroll-px-5 gap-1 overflow-x-auto px-5 py-1.5 [--swatch-gap:#fff] [scrollbar-width:none] dark:[--swatch-gap:#09090b] sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 [&::-webkit-scrollbar]:hidden" : "gap-2"}`}>
             {option.values.map((value) => {
               const checked = selected[option.id] === value.label;
               const swatch = swatchOf(value);
@@ -379,15 +399,27 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
                     role="radio"
                     aria-checked={checked}
                     aria-label={`${value.label}${value.available ? "" : " (esgotado)"}`}
-                    title={value.label}
                     disabled={!value.available}
                     onClick={() => chooseOption(option.id, value.label)}
-                    className={`group relative grid h-11 w-11 place-items-center rounded-full border-2 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dino-red ${
-                      checked ? "border-dino-red" : "border-gray-200 hover:border-gray-400 dark:border-zinc-700 dark:hover:border-zinc-500"
-                    } disabled:cursor-not-allowed disabled:opacity-40`}
+                    className="group flex w-14 shrink-0 snap-start flex-col items-center gap-1.5 rounded-xl py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dino-red disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    <span className="h-7 w-7 rounded-full border border-black/15 shadow-inner dark:border-white/20" style={{ background: swatch }} />
-                    {!value.available && <span aria-hidden className="absolute h-0.5 w-8 -rotate-45 rounded bg-gray-500" />}
+                    {/* Escolhida: sobe um pouco, ganha anel e brilho na própria cor e um ✓; as outras ficam discretas. */}
+                    <span className={`relative grid h-[30px] w-[30px] place-items-center transition duration-200 ${checked ? "-translate-y-0.5 scale-110" : "group-enabled:group-hover:scale-105 group-enabled:group-active:scale-95"}`}>
+                      <span
+                        className={`h-full w-full rounded-full transition-shadow duration-200 ${checked ? "" : "ring-1 ring-black/15 dark:ring-white/25"}`}
+                        style={{
+                          background: swatch,
+                          boxShadow: checked ? `0 0 0 2px var(--swatch-gap, #fff), 0 0 0 3.5px ${swatch}, 0 5px 14px -4px ${swatch}` : "inset 0 1px 2px rgba(0,0,0,.18)",
+                        }}
+                      />
+                      {checked && (
+                        <svg aria-hidden viewBox="0 0 24 24" className={`absolute h-3.5 w-3.5 ${lightSwatch(swatch) ? "text-gray-900" : "text-white"}`} style={{ filter: "drop-shadow(0 1px 1px rgba(0,0,0,.35))" }} fill="none" stroke="currentColor" strokeWidth={3.4} strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M5 12.5l4.5 4.5L19 7.5" />
+                        </svg>
+                      )}
+                      {!value.available && <span aria-hidden className="absolute h-0.5 w-[26px] -rotate-45 rounded bg-gray-500" />}
+                    </span>
+                    <span aria-hidden className={`w-full truncate text-center text-[11px] leading-4 ${checked ? "font-bold text-gray-900 dark:text-white" : "text-gray-500 group-enabled:group-hover:text-gray-800 dark:text-zinc-400 dark:group-enabled:group-hover:text-zinc-200"}`} title={value.label}>{value.label}</span>
                   </button>
                 );
               }

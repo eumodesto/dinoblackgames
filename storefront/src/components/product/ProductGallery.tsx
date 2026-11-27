@@ -80,7 +80,7 @@ export function ProductGallery({ images: allImages, badge }: { images: GalleryIm
   }
 
   return (
-    <div className="flex flex-col gap-3" onKeyDown={onKey}>
+    <div data-product-gallery className="flex scroll-mt-24 flex-col gap-3" onKeyDown={onKey}>
       {/* Fotos de produto vêm em fundo claro: a imagem inteira aparece (sem cortes) sobre um fundo neutro. */}
       <div
         className="group relative aspect-square overflow-hidden rounded-[28px] border border-gray-200 bg-white sm:aspect-[4/3] lg:aspect-square xl:aspect-[4/3] dark:border-zinc-800"
@@ -145,7 +145,7 @@ export function ProductGallery({ images: allImages, badge }: { images: GalleryIm
                       : "border-gray-200 opacity-75 hover:border-gray-400 hover:opacity-100 dark:border-zinc-800"
                   }`}
                 >
-                  <Image src={img.src} alt="" fill sizes="96px" className="object-contain p-1.5" />
+                  <Image src={img.src} alt="" fill sizes="96px" className="object-cover" />
                 </button>
               </li>
             ))}
