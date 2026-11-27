@@ -108,6 +108,8 @@ function Dock({ pathname, access }: { pathname: string; access: Access }) {
 }
 
 type Anchor = { top: number; left: number; width: number };
+type QuickProduct = { id: string; name: string; sku: string; status: string; image: string | null };
+const STATUS_LABEL: Record<string, string> = { draft: "Rascunho", scheduled: "Agendado", archived: "Arquivado" };
 
 // Abre o menu "Ir para" logo abaixo da barra de busca (mesma largura), como um menu suspenso.
 function QuickNav({ close, anchor, access }: { close: () => void; anchor: () => Anchor; access: Access }) {
@@ -125,6 +127,24 @@ function QuickNav({ close, anchor, access }: { close: () => void; anchor: () => 
     return () => window.removeEventListener("resize", reposition);
   }, [anchor]);
 
+  // Produtos pelo nome ou SKU (quem pode abrir Produtos): busca no servidor com uma pausa curta entre teclas.
+  const canProducts = canAccess(access, "/admin/produtos");
+  const [products, setProducts] = useState<QuickProduct[]>([]);
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const q = query.trim();
+    if (!canProducts || q.length < 2) { setProducts([]); setSearching(false); return; }
+    const ctrl = new AbortController();
+    setSearching(true);
+    const t = window.setTimeout(() => {
+      fetch(`/api/admin/products/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal })
+        .then((r) => (r.ok ? r.json() : { products: [] }))
+        .then((data) => { setProducts(data.products ?? []); setSearching(false); })
+        .catch(() => { if (!ctrl.signal.aborted) { setProducts([]); setSearching(false); } });
+    }, 220);
+    return () => { window.clearTimeout(t); ctrl.abort(); };
+  }, [query, canProducts]);
+
   const groups = GROUPS.map((group) => ({
     ...group,
     items: group.items.filter((item) => canAccess(access, item.href) && terms.every((term) => `${group.label} ${item.label}`.toLowerCase().includes(term))),
@@ -140,7 +160,7 @@ function QuickNav({ close, anchor, access }: { close: () => void; anchor: () => 
           <button type="button" className="gd-icon-button" aria-label="Fechar" onClick={() => ref.current?.close()}><X aria-hidden="true" /></button>
         </header>
         <label className="gd-search"><Search aria-hidden="true" />
-          <input type="search" aria-label="Buscar seção do admin" placeholder="Buscar pedidos, produtos, integrações…" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <input type="search" aria-label="Buscar seção ou produto do admin" placeholder={canProducts ? "Buscar seções ou produtos (nome ou SKU)…" : "Buscar pedidos, produtos, integrações…"} value={query} onChange={(event) => setQuery(event.target.value)} />
         </label>
         <div className="gd-quick-list">
           {groups.map((group) => (
@@ -153,7 +173,28 @@ function QuickNav({ close, anchor, access }: { close: () => void; anchor: () => 
               ))}
             </div>
           ))}
-          {groups.length === 0 && <p className="gd-empty" role="status">Nenhuma seção encontrada.</p>}
+          {products.length > 0 && (
+            <div>
+              <p className="gd-dialog-group">Produtos</p>
+              {products.map((p) => (
+                <Link key={p.id} href={`/admin/produtos/${p.id}`} onClick={() => ref.current?.close()} className="gd-quick-product">
+                  {p.image
+                    // eslint-disable-next-line @next/next/no-img-element -- miniatura do painel
+                    ? <img src={p.image} alt="" loading="lazy" />
+                    : <span className="gd-quick-thumb" aria-hidden="true"><Box /></span>}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <strong className="gd-quick-name">{p.name}</strong>
+                    <small>{p.sku}{p.status !== "published" ? ` · ${STATUS_LABEL[p.status] ?? p.status}` : ""}</small>
+                  </div>
+                  <ChevronRight aria-hidden="true" />
+                </Link>
+              ))}
+            </div>
+          )}
+          {searching && products.length === 0 && <p className="gd-empty" role="status">Buscando produtos…</p>}
+          {!searching && groups.length === 0 && products.length === 0 && (
+            <p className="gd-empty" role="status">{canProducts && query.trim().length >= 2 ? "Nenhuma seção ou produto encontrado." : "Nenhuma seção encontrada."}</p>
+          )}
         </div>
       </section>
     </dialog>

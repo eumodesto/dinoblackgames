@@ -269,6 +269,10 @@
 .gd-quick-list svg { width: 16px; height: 16px; color: var(--gd-muted); }
 .gd-quick-list strong, .gd-quick-list small { display: block; }
 .gd-quick-list small { color: var(--gd-muted); margin-top: 2px; font-size: 11px; }
+/* Produto no "Ir para": miniatura, nome numa linha e SKU/status embaixo. */
+.gd-quick-product img, .gd-quick-thumb { flex: 0 0 auto; inline-size: 38px; block-size: 38px; border-radius: 8px; object-fit: contain; background: #fff; }
+.gd-quick-thumb { display: grid; place-items: center; background: var(--gd-raised); }
+.gd-quick-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gd-search {
   display: flex; align-items: center; gap: 6px; border: 1px solid var(--gd-line); border-radius: 10px;
   background: var(--gd-inner); min-block-size: 44px; padding: 0 10px; margin-bottom: 8px;
