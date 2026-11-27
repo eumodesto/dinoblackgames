@@ -41,7 +41,7 @@ export function requiredPermission(pathname: string): Permission | "users" | nul
     [/^\/admin\/cupons(\/|$)/, "coupons"],
     [/^\/api\/admin\/coupons(\/|$)/, "coupons"],
     [/^\/admin\/(configuracoes|design-system)(\/|$)/, "settings"],
-    [/^\/api\/admin\/(email|webhooks|mercadopago|tracking|order-statuses|shipping)(\/|$)/, "settings"],
+    [/^\/api\/admin\/(email|webhooks|mercadopago|tracking|order-statuses|shipping|support)(\/|$)/, "settings"],
   ];
   return rules.find(([re]) => re.test(p))?.[1] ?? null;
 }

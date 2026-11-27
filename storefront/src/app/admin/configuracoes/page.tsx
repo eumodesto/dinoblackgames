@@ -2,11 +2,13 @@ import Link from "next/link";
 import { BackLink } from "@/components/admin/BackLink";
 import WebhooksManager from "@/components/admin/WebhooksManager";
 import OrderStatusesManager from "@/components/admin/OrderStatusesManager";
+import SupportSettingsForm from "@/components/admin/SupportSettingsForm";
 import { IntegrationIcon, type IntegrationSlug } from "@/components/admin/IntegrationIcon";
 
 const TABS = [
   { id: "integracoes", label: "Integrações" },
   { id: "status", label: "Status do pedido" },
+  { id: "suporte", label: "Suporte" },
   { id: "emails", label: "Emails" },
   { id: "webhook", label: "Webhook" },
   { id: "api", label: "API" },
@@ -22,7 +24,7 @@ const INTEGRATIONS: { href: string; title: string; text: string; icons: Integrat
 ];
 
 // Conteúdo de cada aba. As que ainda não têm página própria mostram o espaço onde a configuração vai entrar.
-const SOON: Record<Exclude<TabId, "integracoes" | "emails" | "webhook" | "status">, { title: string; text: string }> = {
+const SOON: Record<Exclude<TabId, "integracoes" | "emails" | "webhook" | "status" | "suporte">, { title: string; text: string }> = {
   api: { title: "API", text: "Chaves de acesso, permissões e limites de uso para integrar sistemas externos à loja." },
   evolution: { title: "Evolution", text: "Conexão com a Evolution API para enviar mensagens de WhatsApp, com instância, chave e modelos de mensagem." },
 };
@@ -98,7 +100,9 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
 
       {tab === "status" && <OrderStatusesManager />}
 
-      {tab !== "integracoes" && tab !== "emails" && tab !== "webhook" && tab !== "status" && <SoonPanel {...SOON[tab]} />}
+      {tab === "suporte" && <SupportSettingsForm />}
+
+      {tab !== "integracoes" && tab !== "emails" && tab !== "webhook" && tab !== "status" && tab !== "suporte" && <SoonPanel {...SOON[tab]} />}
     </div>
   );
 }

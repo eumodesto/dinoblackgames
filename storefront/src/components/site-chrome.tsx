@@ -2,8 +2,8 @@
 
 import { usePathname } from "next/navigation";
 
-// O painel (/admin) e o login (/admin-login) têm layout próprio, sem o
-// cabeçalho e o rodapé da loja.
+// O painel (/admin), o login (/admin-login) e a área do cliente (/conta) têm layout
+// próprio, sem o cabeçalho e o rodapé da loja.
 export function SiteChrome({
   header,
   footer,
@@ -17,7 +17,7 @@ export function SiteChrome({
   children: React.ReactNode;
 }) {
   const pathname = usePathname() ?? "";
-  if (pathname.startsWith("/admin")) {
+  if (pathname.startsWith("/admin") || pathname === "/conta" || pathname.startsWith("/conta/")) {
     return <main className="min-h-screen w-full">{children}</main>;
   }
   return (
