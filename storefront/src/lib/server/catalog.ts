@@ -4,7 +4,8 @@ import { EXTENDED_STATUSES, ORDER_TRANSITIONS, isOrderStatus, statusLabel } from
 import { STATUS_EVENT } from "@/lib/store-events";
 import { notifyLater } from "./notify";
 import { extendedStatusesSupported } from "./status-support";
-import { variantExtrasSupported } from "./variant-support";
+import { optionTypesSupported, variantExtrasSupported } from "./variant-support";
+import { isDisplay, type OptionDisplay } from "@/lib/variant-options";
 
 // ---------------------------------------------------------------------------
 // Types shared between storefront pages and the data layer
@@ -52,8 +53,8 @@ export type HeroSlide = {
 
 export type GalleryImage = { src: string; alt: string; position?: string };
 
-export type OptionValue = { label: string; available: boolean };
-export type ProductOption = { id: string; name: string; values: OptionValue[] };
+export type OptionValue = { label: string; available: boolean; swatch?: string | null; price?: number };
+export type ProductOption = { id: string; name: string; display?: OptionDisplay; values: OptionValue[] };
 export type Highlight = { title: string; text: string };
 export type SpecGroup = { group: string; rows: [string, string][] };
 export type Faq = { q: string; a: string };
@@ -500,35 +501,43 @@ export async function getProductBySlug(slug: string, opts: { preview?: boolean }
 }
 
 async function loadOptions(sql: Sql, productId: string): Promise<ProductOption[]> {
-  const opts = await sql.query<{ id: string; code: string; name: string }>(
-    "select id, code, name from product_options where product_id = $1 order by position",
+  const typed = await optionTypesSupported();
+  const opts = await sql.query<{ id: string; code: string; name: string; display: string }>(
+    `select id, code, name, ${typed ? "display" : "'buttons' as display"} from product_options where product_id = $1 order by position`,
     [productId],
   );
-  const result: ProductOption[] = [];
-  for (const o of opts) {
-    const vals = await sql.query<{ label: string }>(
-      "select label from product_option_values where option_id = $1 order by position",
-      [o.id],
-    );
-    const variantAvail = await sql.query<{ option_values: Record<string, string>; avail: number }>(
+  if (opts.length === 0) return [];
+  const [vals, variantAvail] = await Promise.all([
+    sql.query<{ option_id: string; label: string; swatch: string | null; price: string | number }>(
+      `select option_id, label, ${typed ? "swatch, price_delta as price" : "null as swatch, 0 as price"}
+       from product_option_values where option_id = any($1::uuid[]) order by position`,
+      [opts.map((o) => o.id)],
+    ),
+    sql.query<{ option_values: Record<string, string>; avail: number }>(
       `select v.option_values, coalesce(
          (select sum(il.on_hand - il.reserved) from inventory_levels il where il.variant_id = v.id), 0
        ) + (select count(*) from inventory_units u where u.variant_id = v.id and u.status = 'disponivel')::int as avail
        from product_variants v where v.product_id = $1 and v.is_active`,
       [productId],
-    );
-    result.push({
+    ),
+  ]);
+  return opts.map((o) => {
+    const display: OptionDisplay = isDisplay(o.display) ? o.display : "buttons";
+    return {
       id: o.code,
       name: o.name,
-      values: vals.map((v) => ({
+      display,
+      values: vals.filter((v) => v.option_id === o.id).map((v) => ({
         label: v.label,
-        available: variantAvail.some(
-          (va) => va.option_values[o.code] === v.label && Number(va.avail) > 0,
-        ),
+        swatch: v.swatch,
+        price: Number(v.price) || 0,
+        // Adicional não depende de combinação: fica disponível enquanto o produto tiver estoque.
+        available: display === "multiselect"
+          ? variantAvail.some((va) => Number(va.avail) > 0)
+          : variantAvail.some((va) => va.option_values[o.code] === v.label && Number(va.avail) > 0),
       })),
-    });
-  }
-  return result;
+    };
+  });
 }
 
 // ---------------------------------------------------------------------------

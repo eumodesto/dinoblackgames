@@ -38,6 +38,12 @@ function t(partial: Pick<EmailTemplate, "name" | "subject" | "title" | "body"> &
 
 export const EMAIL_TEMPLATES: EmailTemplateMeta[] = [
   // ---------------------------------------------------------------- cliente
+  { key: "confirm_signup", audience: "customer", label: "Confirmar cadastro", when: "Quando o cliente cria a conta e precisa confirmar o e-mail. Mantenha o botão com {{action_url}}.",
+    defaults: t({ name: "Confirmar cadastro", subject: "Confirme seu e-mail na DinoBlack Games", title: "Falta só confirmar, {{name}}",
+      body: "<p>Clique no botão abaixo para confirmar seu e-mail e ativar sua conta na DinoBlack Games.</p><p>Se você não criou esta conta, ignore este e-mail.</p>", buttonLabel: "Confirmar e-mail", buttonUrl: "{{action_url}}" }) },
+  { key: "password_reset", audience: "customer", label: "Redefinir senha", when: "Quando o cliente pede para recuperar a senha. Mantenha o botão com {{action_url}}.",
+    defaults: t({ name: "Redefinir senha", subject: "Redefina sua senha na DinoBlack Games", title: "Vamos criar uma senha nova",
+      body: "<p>Recebemos um pedido para redefinir a senha da sua conta. O link vale por pouco tempo e só pode ser usado uma vez.</p><p>Se não foi você, ignore este e-mail: sua senha continua a mesma.</p>", buttonLabel: "Criar nova senha", buttonUrl: "{{action_url}}" }) },
   { key: "account_created", audience: "customer", label: "Conta criada", when: "Quando o cliente cria a conta.",
     defaults: t({ name: "Conta criada", subject: "Bem-vindo à DinoBlack Games, {{name}}!", title: "Bem-vindo, {{name}}!",
       body: "<p>Sua conta na DinoBlack Games está pronta. Agora você acompanha seus pedidos e compra mais rápido.</p><p>Qualquer dúvida, é só chamar a gente no WhatsApp.</p>", buttonLabel: "Ver a loja", buttonUrl: "{{site_url}}/loja" }) },
@@ -79,7 +85,7 @@ export const EMAIL_TEMPLATES: EmailTemplateMeta[] = [
       body: "<p>Olá! Recebemos os dados do item para avaliação. Nossa equipe responde com a próxima etapa, sem promessa de valor.</p>" }) },
   { key: "back_in_stock", audience: "customer", label: "Produto disponível novamente", when: "Quando um produto esgotado volta ao estoque.",
     defaults: t({ name: "Produto disponível novamente", subject: "{{product_name}} voltou ao estoque", title: "Boa notícia!",
-      body: "<p><strong>{{product_name}}</strong> está disponível novamente. Corre, as unidades costumam acabar rápido.</p>", buttonLabel: "Ver produto", buttonUrl: "{{site_url}}/loja" }) },
+      body: "<p><strong>{{product_name}}</strong> está disponível novamente. Corre, as unidades costumam acabar rápido.</p>", buttonLabel: "Ver produto", buttonUrl: "{{product_url}}" }) },
 
   // ---------------------------------------------------------------- equipe
   { key: "admin_new_order", audience: "admin", label: "Novo pedido", when: "Quando um cliente faz um pedido.",
@@ -129,6 +135,9 @@ export const EMAIL_VARIABLES: [string, string][] = [
   ["customer_email", "E-mail do cliente"],
   ["reason", "Motivo informado (cancelamento, troca, estorno)"],
   ["pending_minutes", "Minutos sem pagamento"],
+  ["action_url", "Link de confirmação de cadastro ou de nova senha"],
+  ["product_name", "Nome do produto (aviso de volta ao estoque)"],
+  ["product_url", "Link do produto (aviso de volta ao estoque)"],
   ["site_url", "Endereço da loja"],
   ["role", "Perfil do usuário do painel"],
   ["staff_email", "E-mail do usuário do painel"],

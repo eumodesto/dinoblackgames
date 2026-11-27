@@ -31,7 +31,9 @@ export function requiredPermission(pathname: string): Permission | "users" | nul
     [/^\/admin\/pedidos(\/|$)/, "orders"],
     [/^\/api\/admin\/orders(\/|$)/, "orders"],
     [/^\/admin\/(produtos|estoque|tags|galeria)(\/|$)/, "products"],
-    [/^\/api\/admin\/(products|tags|uploads|media)(\/|$)/, "products"],
+    [/^\/api\/admin\/(products|tags|uploads)(\/|$)/, "products"],
+    // A lista da Galeria (só leitura) serve ao seletor de imagens de qualquer tela; editar e excluir exigem Produtos.
+    [/^\/api\/admin\/media\/.+/, "products"],
     [/^\/admin\/categorias(\/|$)/, "categories"],
     [/^\/api\/admin\/categories(\/|$)/, "categories"],
     [/^\/admin\/cupons(\/|$)/, "coupons"],

@@ -67,9 +67,9 @@ export default async function AdminLoginPage({
           <span className="mb-1.5 block text-sm font-semibold text-zinc-300">Usuário ou e-mail</span>
           <input
             name="user"
-            defaultValue="admin"
             autoComplete="username"
             required
+            autoFocus
             className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-white outline-none focus:border-dino-red"
           />
         </label>
@@ -87,7 +87,6 @@ export default async function AdminLoginPage({
             name="password"
             autoComplete="current-password"
             required
-            autoFocus
             inputClassName="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-white outline-none focus:border-dino-red"
           />
         </label>

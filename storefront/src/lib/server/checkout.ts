@@ -48,7 +48,15 @@ export function parseItems(raw: unknown): CartItemInput[] {
     if (!slug || !Number.isInteger(qty) || qty < 1 || qty > 20) throw new CheckoutError("Item inválido no carrinho.");
     const rawOptions = o.options && typeof o.options === "object" && !Array.isArray(o.options) ? Object.entries(o.options as Record<string, unknown>).slice(0, 6) : [];
     const options = Object.fromEntries(rawOptions.map(([k, v]) => [str(k, 40), str(v, 80)]).filter(([k, v]) => k && v));
-    return { slug, qty, color: str(o.color, 60) || undefined, storage: str(o.storage, 60) || undefined, condition: str(o.condition, 60) || undefined, ...(Object.keys(options).length ? { options } : {}) };
+    // Adicionais: { codigo: ["Valor A", ...] }. O banco confere cada valor no cadastro e calcula o acréscimo.
+    const rawAddons = o.addons && typeof o.addons === "object" && !Array.isArray(o.addons) ? Object.entries(o.addons as Record<string, unknown>).slice(0, 6) : [];
+    const addons = Object.fromEntries(rawAddons
+      .map(([k, list]) => [str(k, 40), Array.isArray(list) ? [...new Set(list.map((v) => str(v, 80)).filter(Boolean))].slice(0, 20) : []] as const)
+      .filter(([k, list]) => k && list.length));
+    return {
+      slug, qty, color: str(o.color, 60) || undefined, storage: str(o.storage, 60) || undefined, condition: str(o.condition, 60) || undefined,
+      ...(Object.keys(options).length ? { options } : {}), ...(Object.keys(addons).length ? { addons } : {}),
+    };
   });
 }
 
@@ -88,7 +96,7 @@ export function parsePaymentMethod(value: unknown): "pix" | "credit_card" | null
   return value === "pix" || value === "credit_card" ? value : null;
 }
 
-const itemsJson = (items: CartItemInput[]) => JSON.stringify(items.map(({ slug, color, storage, condition, options, qty }) => ({ slug, color, storage, condition, options, qty })));
+const itemsJson = (items: CartItemInput[]) => JSON.stringify(items.map(({ slug, color, storage, condition, options, addons, qty }) => ({ slug, color, storage, condition, options, addons, qty })));
 
 type QuoteLineServer = QuoteLine & { variantId?: string; weightGrams?: number };
 type QuoteRow = Omit<QuoteResponse, "shipping" | "lines"> & { lines: QuoteLineServer[] };
@@ -216,7 +224,7 @@ async function loadOrder(number: string, token: string) {
 }
 
 async function toDto(sql: Awaited<ReturnType<typeof getSql>>, order: OrderRow): Promise<OrderDto> {
-  const items = await sql.query<{ quantity: number; unit_price: string | number; slug: string | null; snapshot: { name: string; image?: string | null; options?: Record<string, string>; condition?: string } }>(
+  const items = await sql.query<{ quantity: number; unit_price: string | number; slug: string | null; snapshot: { name: string; image?: string | null; options?: Record<string, string>; addons?: { option: string; label: string; price: number }[]; condition?: string } }>(
     "select oi.quantity, oi.unit_price, oi.snapshot, (select p.slug from products p where p.id = oi.product_id) as slug from order_items oi where oi.order_id = $1::uuid order by oi.id",
     [order.id],
   );
@@ -257,6 +265,7 @@ async function toDto(sql: Awaited<ReturnType<typeof getSql>>, order: OrderRow): 
       name: i.snapshot.name,
       image: i.snapshot.image ?? null,
       options: i.snapshot.options ?? {},
+      ...(i.snapshot.addons?.length ? { addons: i.snapshot.addons.map((a) => ({ option: a.option, label: a.label, price: Number(a.price) || 0 })) } : {}),
       qty: i.quantity,
       unitPrice: Number(i.unit_price),
       condition: i.snapshot.condition ?? "novo",

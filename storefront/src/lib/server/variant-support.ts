@@ -22,3 +22,24 @@ export async function variantExtrasSupported(): Promise<boolean> {
   g.__dinoVariantSupport = { at: Date.now(), value };
   return value;
 }
+
+const g2 = globalThis as unknown as { __dinoOptionTypes?: { at: number; value: boolean } };
+
+/**
+ * O banco já tem tipo de campo, cor exata e acréscimo por valor (migration 20261127000021)?
+ * Sem ela, o painel esconde esses controles e as consultas não pedem as colunas novas.
+ */
+export async function optionTypesSupported(): Promise<boolean> {
+  const cached = g2.__dinoOptionTypes;
+  if (cached && (cached.value || Date.now() - cached.at < 60_000)) return cached.value;
+  let value = false;
+  try {
+    const sql = await getSql();
+    const rows = await sql.query("select 1 as ok from information_schema.columns where table_schema = 'public' and table_name = 'product_option_values' and column_name = 'price_delta' limit 1");
+    value = rows.length > 0;
+  } catch {
+    value = false;
+  }
+  g2.__dinoOptionTypes = { at: Date.now(), value };
+  return value;
+}

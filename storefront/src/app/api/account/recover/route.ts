@@ -1,5 +1,6 @@
 import { handle, json, readJson } from "@/lib/server/api";
 import { authRequest } from "@/lib/server/supabase-auth";
+import { resendAuthReady, sendPasswordReset } from "@/lib/server/auth-emails";
 import { env } from "@/lib/server/env";
 
 export async function POST(req: Request) {
@@ -7,7 +8,11 @@ export async function POST(req: Request) {
     const body = await readJson(req);
     const email = String(body.email ?? "").trim().toLowerCase();
     if (!email) return json({ error: "Informe um e-mail válido." }, 400);
-    await authRequest("recover", { email, redirect_to: `${env.siteUrl || "http://localhost:3110"}/minhaconta?aba=recuperar` });
+    const redirectTo = `${env.siteUrl || "http://localhost:3110"}/minhaconta?aba=recuperar`;
+    // Pelo Resend, com o visual da loja; se não der, o Supabase envia o e-mail padrão dele.
+    const viaResend = (await resendAuthReady("password_reset")) ? await sendPasswordReset(email, redirectTo).catch(() => "fallback" as const) : "fallback";
+    if (viaResend === "fallback") await authRequest("recover", { email, redirect_to: redirectTo });
+    // A resposta é a mesma exista ou não a conta.
     return json({ ok: true });
   });
 }

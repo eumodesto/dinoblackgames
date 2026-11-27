@@ -10,6 +10,7 @@ import type { EmailItem, EmailTotals } from "./email-layout";
 import { env } from "./env";
 import { later } from "./later";
 import { getSql } from "./sql";
+import { scanBackInStock } from "./stock-alerts";
 import { dispatchWebhooks, getWebhooksConfig, type OrderPayload } from "./webhooks";
 
 type Snapshot = {
@@ -212,12 +213,16 @@ export async function scanPendingEmails(): Promise<{ checked: number; sent: numb
   return { checked, sent };
 }
 
-/** Rotina do agendador: webhooks de "pendente" (conexões externas) e e-mails de "pendente" (tempos separados). */
+/** Rotina do agendador: webhooks de "pendente" (conexões externas), e-mails de "pendente" (tempos separados) e avisos de volta ao estoque. */
 export async function scanPendingOrders() {
   const webhooks = await scanPendingWebhooks();
   const emails = await scanPendingEmails().catch((e) => {
     console.error("[notify] lembretes por e-mail:", e instanceof Error ? e.message : e);
     return { checked: 0, sent: 0 };
   });
-  return { ...webhooks, emails };
+  const backInStock = await scanBackInStock().catch((e) => {
+    console.error("[notify] avisos de volta ao estoque:", e instanceof Error ? e.message : e);
+    return { checked: 0, sent: 0 };
+  });
+  return { ...webhooks, emails, backInStock };
 }

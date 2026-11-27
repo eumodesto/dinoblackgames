@@ -3,7 +3,8 @@ import { CheckoutError } from "./checkout";
 import { getSql } from "./sql";
 import { normalizeTags, parseSpecsText, parseVideoUrl, slugify } from "../catalog-normalize";
 import { applyProductHighlights, prepareProductHighlights } from "./highlights";
-import { variantExtrasSupported } from "./variant-support";
+import { optionTypesSupported, variantExtrasSupported } from "./variant-support";
+import { isDisplay, isHex, type OptionDisplay } from "../variant-options";
 
 export const PRODUCT_TYPES = ["console", "jogo", "acessorio", "pc", "notebook", "periferico", "retro", "gift", "hardware"] as const;
 export const TYPE_LABEL: Record<string, string> = { console: "Console", jogo: "Jogo", acessorio: "Acessório", pc: "PC Gamer", notebook: "Notebook", periferico: "Periférico", retro: "Retrô", gift: "Gift Card", hardware: "Hardware" };
@@ -66,6 +67,35 @@ function parseVariants(body: Record<string, unknown>, shared: { weightGrams: num
   });
 }
 
+type ParsedOption = { code: string; name: string; display: OptionDisplay; values: (string | { label: string; swatch: string | null; price: number })[]; position: number };
+
+/**
+ * Opções do formulário. Cada valor pode vir como texto ou {label, swatch, price}.
+ * Sem a migration 21 (typed = false), grava só os textos, como antes.
+ */
+function parseOptions(raw: unknown, typed: boolean): ParsedOption[] {
+  const list = Array.isArray(raw) ? raw : [];
+  if (list.length > 8) throw new CheckoutError("Muitas opções (máximo 8).");
+  return list.map((o, i) => {
+    const entry = (o ?? {}) as Record<string, unknown>;
+    const optName = text(entry.name).slice(0, 60);
+    const display: OptionDisplay = typed && isDisplay(entry.display) ? entry.display : "buttons";
+    const seen = new Set<string>();
+    const values = (Array.isArray(entry.values) ? entry.values : []).flatMap((v): ParsedOption["values"] => {
+      const obj = v && typeof v === "object" ? (v as Record<string, unknown>) : null;
+      const label = text(obj ? obj.label : v).slice(0, 80);
+      if (!label || seen.has(label)) return [];
+      seen.add(label);
+      if (!typed) return [label];
+      const swatch = obj && isHex(obj.swatch) ? String(obj.swatch).toLowerCase() : null;
+      const price = display === "multiselect" && obj && obj.price !== "" && obj.price != null ? money(obj.price, `Acréscimo de "${label}"`) : 0;
+      return [{ label, swatch, price }];
+    });
+    if (values.length > 40) throw new CheckoutError(`"${optName}" tem valores demais (máximo 40).`);
+    return { code: text(entry.code) || slugify(optName).replace(/-/g, "_"), name: optName, display, values, position: i };
+  }).filter((o) => o.name && o.values.length);
+}
+
 /** Valida o corpo do formulário e grava tudo numa transação (função save_product do banco). */
 export async function saveAdminProduct(body: Record<string, unknown>, id?: string) {
   const name = text(body.name);
@@ -90,14 +120,11 @@ export async function saveAdminProduct(body: Record<string, unknown>, id?: strin
   };
   const variants = parseVariants(body, shared);
 
-  const options = (Array.isArray(body.options) ? body.options : []).map((o, i) => {
-    const entry = (o ?? {}) as Record<string, unknown>;
-    const optName = text(entry.name);
-    const values = [...new Set((Array.isArray(entry.values) ? entry.values : []).map((v) => text(v)).filter(Boolean))];
-    return { code: text(entry.code) || slugify(optName).replace(/-/g, "_"), name: optName, values, position: i };
-  }).filter((o) => o.name && o.values.length);
+  const typed = await optionTypesSupported();
+  const options = parseOptions(body.options, typed);
   for (const v of variants) {
-    for (const o of options) if (!v.options[o.code]) throw new CheckoutError(`Escolha o valor de "${o.name}" em todas as variações.`);
+    // Adicionais (múltipla escolha) não fazem parte da combinação da variação.
+    for (const o of options) if (o.display !== "multiselect" && !v.options[o.code]) throw new CheckoutError(`Escolha o valor de "${o.name}" em todas as variações.`);
   }
 
   const media = (Array.isArray(body.media) ? body.media : []).slice(0, MAX_IMAGES).map((m) => {
@@ -153,7 +180,11 @@ export async function duplicateAdminProduct(id: string): Promise<{ id: string; s
     seoTitle: product.seo_title ?? "", seoDescription: product.seo_description ?? "", videoUrl: product.video_url ?? "",
     tags,
     media: (media as { url: string; alt: string; width: number | null; height: number | null; bytes: number | null }[]).map((m) => ({ url: m.url, alt: m.alt, width: m.width, height: m.height, bytes: m.bytes })),
-    options: (options as { code: string; name: string; values: string[] }[]).map((o, i) => ({ code: o.code, name: o.name, values: o.values, position: i })),
+    options: (options as { code: string; name: string; display: string; values: { label: string; swatch?: string | null; price?: string | number }[] }[]).map((o, i) => ({
+      code: o.code, name: o.name, display: o.display, position: i,
+      // Sem a migration 21 o save_product só entende texto.
+      values: o.values.map((v) => (data.optionTypes ? { label: v.label, swatch: v.swatch ?? null, price: Number(v.price ?? 0) } : v.label)),
+    })),
     variants: (variants as { options: Record<string, string>; price: string | number; compare_at: string | number | null; cash_price?: string | number | null; image_url?: string | null; max_installments: number; weight_grams: number | null; width_mm: number | null; height_mm: number | null; length_mm: number | null; min_stock: number }[]).map((v) => ({
       options: v.options ?? {}, price: Number(v.price), compareAt: v.compare_at == null ? null : Number(v.compare_at), maxInstallments: v.max_installments,
       weightGrams: v.weight_grams, widthMm: v.width_mm, heightMm: v.height_mm, lengthMm: v.length_mm, stock: 0, minStock: v.min_stock, active: true,
@@ -173,13 +204,16 @@ export async function loadAdminProduct(id: string) {
     [id],
   );
   if (!product) return null;
-  const extras = await variantExtrasSupported();
+  const [extras, typed] = await Promise.all([variantExtrasSupported(), optionTypesSupported()]);
+  const optionsSql = typed
+    ? "select o.code, o.name, o.display, coalesce((select jsonb_agg(jsonb_build_object('label', v.label, 'swatch', v.swatch, 'price', v.price_delta) order by v.position) from product_option_values v where v.option_id = o.id), '[]'::jsonb) as values from product_options o where o.product_id = $1::uuid order by o.position"
+    : "select o.code, o.name, 'buttons' as display, coalesce((select jsonb_agg(jsonb_build_object('label', v.label) order by v.position) from product_option_values v where v.option_id = o.id), '[]'::jsonb) as values from product_options o where o.product_id = $1::uuid order by o.position";
   const [media, options, variants, tags, facets] = await Promise.all([
     sql.query("select url, alt, width, height, bytes, position from product_media where product_id = $1::uuid and kind = 'image' order by position", [id]),
-    sql.query("select o.code, o.name, coalesce((select jsonb_agg(v.label order by v.position) from product_option_values v where v.option_id = o.id), '[]'::jsonb) as values from product_options o where o.product_id = $1::uuid order by o.position", [id]),
+    sql.query(optionsSql, [id]),
     sql.query(`select v.id, v.sku, v.option_values as options, v.price, v.compare_at, ${extras ? "v.cash_price, v.image_url, " : ""}v.max_installments, v.weight_grams, v.width_mm, v.height_mm, v.length_mm, v.is_active, coalesce((select sum(il.on_hand) from inventory_levels il where il.variant_id = v.id), 0)::int as stock, coalesce((select max(il.min_level) from inventory_levels il where il.variant_id = v.id), 0)::int as min_stock from product_variants v where v.product_id = $1::uuid and v.is_active order by v.price, v.created_at`, [id]),
     sql.query<{ name: string }>("select t.name from product_tags pt join tags t on t.id = pt.tag_id where pt.product_id = $1::uuid order by t.name", [id]),
     sql.query<{ key: string; value: string }>("select facet_key as key, facet_value as value from product_facets where product_id = $1::uuid", [id]),
   ]);
-  return { product, media, options, variants, tags: tags.map((t) => t.name), facets, variantExtras: extras };
+  return { product, media, options, variants, tags: tags.map((t) => t.name), facets, variantExtras: extras, optionTypes: typed };
 }

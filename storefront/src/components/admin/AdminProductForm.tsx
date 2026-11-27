@@ -3,15 +3,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AdminSelect } from "./AdminSelect";
+import { MediaPicker } from "./MediaPicker";
 import { RichTextEditor } from "./RichTextEditor";
 import { ProductHighlightsSection, defaultUsage, emptyHighlight, emptyHighlights, isoToLocalInput, localInputToIso, type HighlightUsage, type HighlightsState } from "./ProductHighlightsSection";
 import { normalizeTags, optionCode, parseVideoUrl, specsToText } from "@/lib/catalog-normalize";
-import { OPTION_PRESETS, colorSwatch, isColorOption, presetByName } from "@/lib/variant-options";
+import { emptyPresets, isDisplay, presetByCode, presetByName, type OptionValueDef, type SavedPresets } from "@/lib/variant-options";
+import { VariantOptionEditor } from "./VariantOptionEditor";
+import { VariantMatrix } from "./VariantMatrix";
+import { combinable, combine, emptyVariant, variantKey, type OptionDef, type VariantRow } from "./variant-form";
 
 type Meta = { categories: { id: string; name: string }[]; locations: { id: string; name: string }[]; tags: string[] };
 type Media = { url: string; alt: string; width?: number | null; height?: number | null; bytes?: number | null };
-type OptionDef = { code: string; name: string; values: string[]; draft: string; custom?: boolean };
-type VariantRow = { key: string; id?: string; sku?: string; options: Record<string, string>; price: string; compareAt: string; cashPrice: string; imageUrl: string; stock: string; minStock: string; maxInstallments: string };
 
 const TYPES = [
   ["console", "Console"], ["jogo", "Jogo"], ["acessorio", "Acessório"], ["gift", "Gift Card"], ["hardware", "Hardware"],
@@ -22,22 +24,6 @@ const input = "mt-1 h-11 w-full rounded-xl border border-zinc-700 bg-zinc-950 px
 const label = "text-xs font-bold uppercase tracking-wide text-zinc-400";
 const card = "grid gap-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-5";
 const ghost = "rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-bold text-zinc-300 transition hover:border-dino-red hover:text-white disabled:opacity-40";
-
-const variantKey = (options: Record<string, string>) => JSON.stringify(Object.entries(options).sort(([a], [b]) => a.localeCompare(b)));
-const emptyVariant = (): VariantRow => ({ key: "single", options: {}, price: "", compareAt: "", cashPrice: "", imageUrl: "", stock: "0", minStock: "0", maxInstallments: "10" });
-
-/** Todas as combinações das opções (Condição × Armazenamento…), mantendo preço/estoque já digitados. */
-function combine(options: OptionDef[], previous: VariantRow[]): VariantRow[] {
-  const usable = options.filter((o) => o.name.trim() && o.values.length);
-  let combos: Record<string, string>[] = [{}];
-  for (const option of usable) combos = combos.flatMap((base) => option.values.map((value) => ({ ...base, [option.code]: value })));
-  const byKey = new Map(previous.map((v) => [variantKey(v.options), v]));
-  const template = previous[0];
-  return combos.map((combo) => {
-    const key = variantKey(combo);
-    return byKey.get(key) ?? { ...emptyVariant(), key, options: combo, price: template?.price ?? "", maxInstallments: template?.maxInstallments ?? "10" };
-  });
-}
 
 export function AdminProductForm({ productId }: { productId?: string }) {
   const router = useRouter();
@@ -54,18 +40,21 @@ export function AdminProductForm({ productId }: { productId?: string }) {
   const [form, setForm] = useState<Record<string, string>>({ status: "draft", visibility: "visible", condition: "novo", warrantyMonths: "12", weightGrams: "", widthMm: "", heightMm: "", lengthMm: "", videoUrl: "", locationId: "" });
   const [media, setMedia] = useState<Media[]>([]);
   const [urlDraft, setUrlDraft] = useState("");
+  const [picking, setPicking] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
   const [tagDraft, setTagDraft] = useState("");
   const [options, setOptions] = useState<OptionDef[]>([]);
   const [variants, setVariants] = useState<VariantRow[]>([emptyVariant()]);
   const [extras, setExtras] = useState(false); // preço do Pix e foto por variação (precisa da migration 18 no banco)
-  const [pickerFor, setPickerFor] = useState<string | null>(null);
+  const [typed, setTyped] = useState(false); // tipo de campo, cor exata e adicionais (migration 21)
+  const [presets, setPresets] = useState<SavedPresets>(emptyPresets);
   const [inBoxText, setInBoxText] = useState("");
   const [specsText, setSpecsText] = useState("");
   const [faq, setFaq] = useState<{ q: string; a: string }[]>([]);
 
   useEffect(() => {
-    fetch("/api/admin/products").then((r) => r.json()).then((data) => { setMeta({ categories: data.categories ?? [], locations: data.locations ?? [], tags: data.tags ?? [] }); setExtras(Boolean(data.variantExtras)); if (!productId && data.highlightUsage) setUsage(data.highlightUsage); }).catch(() => setMessage("Não foi possível carregar categorias."));
+    fetch("/api/admin/products").then((r) => r.json()).then((data) => { setMeta({ categories: data.categories ?? [], locations: data.locations ?? [], tags: data.tags ?? [] }); setExtras(Boolean(data.variantExtras)); setTyped(Boolean(data.optionTypes)); if (!productId && data.highlightUsage) setUsage(data.highlightUsage); }).catch(() => setMessage("Não foi possível carregar categorias."));
+    fetch("/api/admin/products/presets").then((r) => (r.ok ? r.json() : null)).then((data) => { if (data?.presets) setPresets(data.presets); }).catch(() => {});
     if (!productId) return;
     fetch(`/api/admin/products/${productId}`).then((r) => r.json()).then((data) => {
       const p = data.product;
@@ -88,7 +77,11 @@ export function AdminProductForm({ productId }: { productId?: string }) {
       setFaq(((p.faq ?? []) as { q: string; a: string }[]).map((f) => ({ q: f.q, a: f.a })));
       setMedia((data.media ?? []).map((m: Media) => ({ url: m.url, alt: m.alt, width: m.width, height: m.height, bytes: m.bytes })));
       setTags(data.tags ?? []);
-      setOptions((data.options ?? []).map((o: { code: string; name: string; values: string[] }) => ({ code: o.code, name: o.name, values: o.values, draft: "", custom: !presetByName(o.name) })));
+      setOptions((data.options ?? []).map((o: { code: string; name: string; display?: string; values: (string | OptionValueDef)[] }) => ({
+        code: o.code, name: o.name, draft: "", custom: !presetByName(o.name),
+        display: isDisplay(o.display) ? o.display : "buttons",
+        values: o.values.map((v) => (typeof v === "string" ? { label: v } : { label: v.label, swatch: v.swatch ?? null, price: Number(v.price ?? 0) })),
+      })));
       setVariants((data.variants ?? []).map((v: Record<string, unknown>) => ({
         key: variantKey((v.options ?? {}) as Record<string, string>), id: v.id as string, sku: v.sku as string, options: (v.options ?? {}) as Record<string, string>,
         price: String(v.price ?? ""), compareAt: v.compare_at && Number(v.compare_at) > Number(v.price) ? String(v.compare_at) : "", cashPrice: v.cash_price ? String(v.cash_price) : "", imageUrl: typeof v.image_url === "string" ? v.image_url : "", stock: String(v.stock ?? 0), minStock: String(v.min_stock ?? 0), maxInstallments: String(v.max_installments ?? 10),
@@ -99,6 +92,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const video = useMemo(() => parseVideoUrl(form.videoUrl), [form.videoUrl]);
   const hasOptions = options.length > 0;
+  const hasCombos = combinable(options).length > 0;
 
   // ---- imagens
   async function upload(files: FileList | null) {
@@ -129,20 +123,56 @@ export function AdminProductForm({ productId }: { productId?: string }) {
   }
 
   // ---- opções e variações
-  const updateOptions = (next: OptionDef[]) => { setOptions(next); setVariants((current) => (next.some((o) => o.name.trim() && o.values.length) ? combine(next, current) : [current[0] ? { ...current[0], key: "single", options: {} } : emptyVariant()])); };
-  const addOption = () => updateOptions([...options, { code: "", name: "", values: [], draft: "" }]);
+  const updateOptions = (next: OptionDef[]) => { setOptions(next); setVariants((current) => combine(next, current)); };
+  const addOption = () => updateOptions([...options, { code: "", name: "", display: "buttons", values: [], draft: "" }]);
   const patchOption = (index: number, patch: Partial<OptionDef>) => {
+    const prev = options[index];
     const next = options.map((o, i) => (i === index ? { ...o, ...patch } : o));
     if (patch.name !== undefined) next[index].code = optionCode(patch.name);
-    setOptions(next);
-    if (patch.values) updateOptions(next);
+    // Só recombina quando muda o que gera variações (valores, nome do tipo ou se virou/deixou de ser adicional).
+    const labels = (o: OptionDef) => o.values.map((v) => v.label).join("\u0000");
+    const recombine = labels(prev) !== labels(next[index]) || prev.code !== next[index].code || (prev.display === "multiselect") !== (next[index].display === "multiselect");
+    const from = prev.code; const to = next[index].code;
+    if (from && to && from !== to) {
+      // Renomeou a variação: as combinações já cadastradas passam a usar o código novo (mantém preço e estoque).
+      setVariants((cur) => cur.map((v) => {
+        if (!(from in v.options)) return v;
+        const o = { ...v.options, [to]: v.options[from] };
+        delete o[from];
+        return { ...v, options: o, key: variantKey(o) };
+      }));
+    }
+    if (recombine) updateOptions(next); else setOptions(next);
   };
   const patchVariant = (key: string, patch: Partial<VariantRow>) => setVariants((current) => current.map((v) => (v.key === key ? { ...v, ...patch } : v)));
-  const optionLabel = (v: VariantRow) => Object.values(v.options).join(" · ") || "Produto";
+  const bulkVariants = (keys: Set<string>, update: (v: VariantRow) => Partial<VariantRow>) => setVariants((current) => current.map((v) => (keys.has(v.key) ? { ...v, ...update(v) } : v)));
+
+  /** Guarda tipos personalizados e valores novos dos tipos prontos para os próximos produtos (não bloqueia o salvar). */
+  async function rememberOptions(list: OptionDef[]) {
+    if (!typed) return;
+    for (const o of list) {
+      const code = o.code || optionCode(o.name);
+      const preset = presetByCode(code);
+      const values = preset ? o.values.filter((v) => !preset.suggestions.some((s) => s.toLowerCase() === v.label.toLowerCase())) : o.values;
+      if (!o.name.trim() || values.length === 0) continue;
+      const res = await fetch("/api/admin/products/presets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, name: o.name.trim(), display: o.display, values }) }).catch(() => null);
+      const data = res && res.ok ? await res.json().catch(() => null) : null;
+      if (data?.presets) setPresets(data.presets);
+    }
+  }
+  async function forgetSaved(code: string, value: string) {
+    const preset = presetByCode(code);
+    const res = await fetch("/api/admin/products/presets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, name: preset?.name ?? code, values: [], remove: [value] }) }).catch(() => null);
+    const data = res && res.ok ? await res.json().catch(() => null) : null;
+    if (data?.presets) setPresets(data.presets);
+  }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setMessage("");
-    const usableOptions = options.filter((o) => o.name.trim() && o.values.length).map(({ code, name, values }) => ({ code: code || optionCode(name), name: name.trim(), values }));
+    const usableOptions = options.filter((o) => o.name.trim() && o.values.length).map(({ code, name, values, display }) => ({
+      code: code || optionCode(name), name: name.trim(), display,
+      values: typed ? values.map((v) => ({ label: v.label, swatch: v.swatch ?? null, price: display === "multiselect" ? v.price ?? 0 : 0 })) : values.map((v) => v.label),
+    }));
     const body = {
       ...form, productType: type, tags, media, options: usableOptions, locationId: form.locationId || undefined,
       // A foto da variação só vale se ainda está na galeria do produto.
@@ -154,6 +184,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
     const data = await response.json();
     setSaving(false);
     if (!response.ok) return setMessage(data.error ?? "Não foi possível salvar.");
+    await rememberOptions(options);
     router.push("/admin/produtos"); router.refresh();
   }
 
@@ -206,7 +237,14 @@ export function AdminProductForm({ productId }: { productId?: string }) {
         <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()} className="h-11 rounded-xl bg-dino-red px-5 text-sm font-bold text-white disabled:opacity-50">{uploading ? "Enviando..." : "Enviar imagens"}</button>
         <label className="min-w-[240px] flex-1"><span className={label}>ou cole o link de uma imagem</span><input className={input} value={urlDraft} placeholder="https://..." onChange={(e) => setUrlDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addUrl(); } }} /></label>
         <button type="button" className={`${ghost} h-11`} onClick={addUrl}>Adicionar link</button>
+        <button type="button" className={`${ghost} h-11`} onClick={() => setPicking(true)}>Escolher da galeria</button>
       </div>
+      <MediaPicker
+        multiple
+        open={picking}
+        onClose={() => setPicking(false)}
+        onPick={(items) => setMedia((current) => [...current, ...items.filter((it) => !current.some((m) => m.url === it.url)).map((it) => ({ url: it.url, alt: it.alt || form.name || "", width: it.width, height: it.height }))])}
+      />
     </div>
 
     <div className={`${card} md:grid-cols-3`}>
@@ -224,94 +262,32 @@ export function AdminProductForm({ productId }: { productId?: string }) {
         {!hasOptions && <button type="button" className={ghost} onClick={addOption}>+ Este produto tem variações</button>}
       </div>
 
-      {options.map((option, index) => {
-        const preset = presetByName(option.name);
-        const isColor = isColorOption(optionCode(option.name), option.name);
-        const taken = new Set(options.filter((_, i) => i !== index).map((o) => optionCode(o.name)));
-        const suggestions = (preset?.suggestions ?? []).filter((s) => !option.values.includes(s));
-        const addValue = (v: string) => { const value = v.trim(); if (value && !option.values.includes(value)) patchOption(index, { values: [...option.values, value], draft: "" }); };
-        return <div key={index} className="grid gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
-          <div className="grid gap-3 md:grid-cols-[minmax(220px,260px)_1fr_auto] md:items-start">
-            <div>
-              <span className={label}>Tipo de variação</span>
-              <div className="mt-1"><AdminSelect
-                value={option.custom ? "__custom" : preset?.code ?? ""}
-                onValueChange={(v) => { if (v === "__custom") patchOption(index, { name: "", custom: true, values: [] }); else { const p = OPTION_PRESETS.find((x) => x.code === v); if (p) patchOption(index, { name: p.name, custom: false, values: [] }); } }}
-                aria-label="Tipo de variação"
-                options={[{ value: "", label: "Escolha o tipo..." }, ...OPTION_PRESETS.filter((p) => !taken.has(p.code)).map((p) => ({ value: p.code, label: p.name })), { value: "__custom", label: "Outra (personalizada)..." }]}
-              /></div>
-              {option.custom && <input className={`${cell} !h-11 mt-2`} value={option.name} placeholder="Nome da variação (ex.: Acabamento)" aria-label="Nome da variação personalizada" onChange={(e) => patchOption(index, { name: e.target.value })} />}
-              {preset && <p className="mt-1.5 text-[11px] leading-4 text-zinc-500">{preset.hint}{isColor ? ". Na loja aparece como bolinhas de cor." : ""}</p>}
-            </div>
-            <div><span className={label}>Valores</span>
-              <div className="gd-chips mt-1">
-                {option.values.map((value) => { const swatch = isColor ? colorSwatch(value) : null; return <span key={value} className="gd-chip">{swatch && <i aria-hidden className="h-3.5 w-3.5 rounded-full border border-white/25" style={{ background: swatch }} />}{value}<button type="button" aria-label={`Remover ${value}`} onClick={() => patchOption(index, { values: option.values.filter((v) => v !== value) })}>✕</button></span>; })}
-                <input className="gd-bare text-sm text-white" value={option.draft} placeholder={option.values.length ? "Adicionar outro valor" : "Digite o valor e pressione Enter"} onChange={(e) => patchOption(index, { draft: e.target.value })}
-                  onKeyDown={(e) => { if ((e.key === "Enter" || e.key === ",") && option.draft.trim()) { e.preventDefault(); addValue(option.draft); } }} />
-              </div>
-            </div>
-            <button type="button" className={`${ghost} md:mt-6`} onClick={() => updateOptions(options.filter((_, i) => i !== index))}>Remover</button>
-          </div>
-          {suggestions.length > 0 && <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-zinc-500">Sugestões:</span>
-            {suggestions.map((sug) => <button key={sug} type="button" onClick={() => addValue(sug)} className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-zinc-600 px-2.5 py-1 text-xs font-semibold text-zinc-300 transition hover:border-dino-red hover:text-white">
-              {isColor && colorSwatch(sug) && <i aria-hidden className="h-3 w-3 rounded-full border border-white/25" style={{ background: colorSwatch(sug) ?? undefined }} />}+ {sug}</button>)}
-          </div>}
-        </div>;
-      })}
-      {hasOptions && options.length < 4 && <button type="button" className={`${ghost} justify-self-start`} onClick={addOption}>+ Outra opção</button>}
+      {options.map((option, index) => (
+        <VariantOptionEditor
+          key={index}
+          option={option}
+          typed={typed}
+          presets={presets}
+          takenCodes={new Set(options.filter((_, i) => i !== index).map((o) => o.code || optionCode(o.name)))}
+          onChange={(patch) => patchOption(index, patch)}
+          onRemove={() => updateOptions(options.filter((_, i) => i !== index))}
+          onForgetSaved={forgetSaved}
+        />
+      ))}
+      {hasOptions && options.length < 8 && <button type="button" className={`${ghost} justify-self-start`} onClick={addOption}>+ Outra opção</button>}
 
-      <div className="overflow-x-auto"><table className={`w-full text-left text-sm ${extras ? "min-w-[920px]" : "min-w-[640px]"}`}>
-        <thead><tr className="text-[11px] uppercase tracking-wide text-zinc-500">
-          <th className="pb-2 pr-2 font-bold">{hasOptions ? "Variação" : "Produto"}</th>
-          {extras && <th className="pb-2 pr-2 font-bold">Foto</th>}
-          <th className="pb-2 pr-2 font-bold">Preço (R$) *</th>
-          <th className="pb-2 pr-2 font-bold">Preço original</th>
-          {extras && <th className="pb-2 pr-2 font-bold">Preço no Pix</th>}
-          <th className="pb-2 pr-2 font-bold">Estoque</th><th className="pb-2 pr-2 font-bold">Mínimo</th><th className="pb-2 font-bold">Parcelas</th>
-        </tr></thead>
-        <tbody>{variants.flatMap((v) => {
-          const price = Number(v.price);
-          const cash = Number(v.cashPrice);
-          const cashBad = v.cashPrice !== "" && (!Number.isFinite(cash) || cash <= 0 || (price > 0 && cash >= price));
-          const cashOff = v.cashPrice !== "" && !cashBad && price > 0 ? Math.round((1 - cash / price) * 100) : 0;
-          const photo = media.find((m) => m.url === v.imageUrl);
-          const rows = [<tr key={v.key} className="border-t border-zinc-800">
-          <td className="py-2 pr-2 align-middle"><div className="font-semibold text-white">{optionLabel(v)}</div>{v.sku && <div className="font-mono text-[11px] text-zinc-500">{v.sku}</div>}</td>
-          {extras && <td className="py-2 pr-2">
-            <button type="button" onClick={() => setPickerFor(pickerFor === v.key ? null : v.key)} aria-expanded={pickerFor === v.key} aria-label={`Escolher a foto de ${optionLabel(v)}`} disabled={media.length === 0} title={media.length === 0 ? "Envie imagens do produto primeiro" : "Escolher a foto desta variação"} className="grid h-10 w-10 place-items-center overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 text-[10px] font-bold text-zinc-500 transition hover:border-dino-red disabled:opacity-40">
-              {photo ? /* eslint-disable-next-line @next/next/no-img-element -- pré-visualização no admin */ <img src={photo.url} alt="" className="h-full w-full object-cover" /> : "Foto"}
-            </button>
-          </td>}
-          <td className="py-2 pr-2"><input aria-label="Preço" className={cell} type="number" step="0.01" min="0" required value={v.price} onChange={(e) => patchVariant(v.key, { price: e.target.value })} /></td>
-          <td className="py-2 pr-2"><input aria-label="Preço original" className={cell} type="number" step="0.01" min="0" value={v.compareAt} onChange={(e) => patchVariant(v.key, { compareAt: e.target.value })} /></td>
-          {extras && <td className="py-2 pr-2">
-            <input aria-label="Preço no Pix" aria-invalid={cashBad} className={`${cell} ${cashBad ? "!border-red-500" : ""}`} type="number" step="0.01" min="0" placeholder="Sem desconto" value={v.cashPrice} onChange={(e) => patchVariant(v.key, { cashPrice: e.target.value })} />
-            {cashBad ? <span className="mt-0.5 block text-[10px] font-semibold text-red-300">Use um valor menor que o preço</span> : cashOff > 0 ? <span className="mt-0.5 block text-[10px] font-semibold text-emerald-400">{cashOff}% abaixo do preço</span> : null}
-          </td>}
-          <td className="py-2 pr-2"><input aria-label="Estoque" className={cell} type="number" min="0" value={v.stock} onChange={(e) => patchVariant(v.key, { stock: e.target.value })} /></td>
-          <td className="py-2 pr-2"><input aria-label="Estoque mínimo" className={cell} type="number" min="0" value={v.minStock} onChange={(e) => patchVariant(v.key, { minStock: e.target.value })} /></td>
-          <td className="py-2"><input aria-label="Máximo de parcelas" className={cell} type="number" min="1" max="12" value={v.maxInstallments} onChange={(e) => patchVariant(v.key, { maxInstallments: e.target.value })} /></td>
-        </tr>];
-          if (extras && pickerFor === v.key) {
-            rows.push(<tr key={`${v.key}-photo`}><td colSpan={8} className="pb-3">
-              <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3">
-                <p className="text-xs text-zinc-400">Foto de <strong className="text-white">{optionLabel(v)}</strong>: ao escolher esta variação, a loja mostra esta imagem como principal. Escolha entre as imagens do produto.</p>
-                <ul className="mt-2 flex flex-wrap gap-2">
-                  <li><button type="button" onClick={() => { patchVariant(v.key, { imageUrl: "" }); setPickerFor(null); }} aria-pressed={!photo} className={`grid h-16 w-16 place-items-center rounded-lg border text-[10px] font-bold ${!photo ? "border-dino-red text-white" : "border-zinc-700 text-zinc-400 hover:border-zinc-500"}`}>Sem foto própria</button></li>
-                  {media.map((m, i) => <li key={`${m.url}-${i}`}><button type="button" onClick={() => { patchVariant(v.key, { imageUrl: m.url }); setPickerFor(null); }} aria-pressed={v.imageUrl === m.url} aria-label={`Usar a imagem ${i + 1}`} className={`h-16 w-16 overflow-hidden rounded-lg border bg-zinc-900 ${v.imageUrl === m.url ? "border-dino-red ring-2 ring-dino-red/40" : "border-zinc-700 hover:border-zinc-500"}`}>
-                    {/* eslint-disable-next-line @next/next/no-img-element -- pré-visualização no admin */}
-                    <img src={m.url} alt={m.alt} className="h-full w-full object-contain" />
-                  </button></li>)}
-                </ul>
-              </div>
-            </td></tr>);
-          }
-          return rows;
-        })}</tbody>
-      </table></div>
+      <VariantMatrix
+        variants={variants}
+        options={options}
+        media={media}
+        extras={extras}
+        hasOptions={hasCombos}
+        onPatch={patchVariant}
+        onBulk={bulkVariants}
+        onAddMedia={(item) => setMedia((current) => (current.some((m) => m.url === item.url) ? current : [...current, { url: item.url, alt: item.alt || form.name || "", width: item.width, height: item.height }]))}
+      />
       {extras
-        ? <p className="text-xs text-zinc-500">Preço no Pix: valor cobrado quando o cliente escolhe Pix no checkout (cartão e débito pagam o preço normal). Vazio = sem preço especial. A foto da variação aparece como imagem principal quando o cliente escolhe essa variação.</p>
+        ? <p className="text-xs text-zinc-500">Preço no Pix: valor cobrado quando o cliente escolhe Pix no checkout (cartão e débito pagam o preço normal). Vazio = sem preço especial. A foto da variação vem da Galeria e aparece como imagem principal quando o cliente escolhe essa variação.</p>
         : <p className="text-xs text-zinc-500">Preço no Pix e foto por variação ficam disponíveis assim que a atualização 20261125000018 do banco for aplicada.</p>}
     </div>
 

@@ -7,7 +7,7 @@ import { formatBRL, type ProductCard } from "@/lib/types";
 import { WhatsAppIcon } from "@/components/icons/social-icons";
 import type { ShippingOption } from "@/lib/shipping";
 import { waLink } from "@/lib/whatsapp";
-import { colorSwatch, isColorOption } from "@/lib/variant-options";
+import { colorSwatch, isColorOption, isHex, type AddonLine, type AddonSelection, type OptionDisplay } from "@/lib/variant-options";
 import { useVariantImage } from "./variant-image";
 
 const CONDITION_LABEL: Record<string, string> = {
@@ -22,8 +22,8 @@ function installmentValue(price: number) {
   return Math.ceil((price / MAX_INSTALLMENTS) * 100) / 100;
 }
 
-type OptionValue = { label: string; available: boolean };
-type ProductOption = { id: string; name: string; values: OptionValue[] };
+type OptionValue = { label: string; available: boolean; swatch?: string | null; price?: number };
+type ProductOption = { id: string; name: string; display?: OptionDisplay; values: OptionValue[] };
 
 export type BuyBoxProduct = {
   id: string;
@@ -88,11 +88,24 @@ export function BuyBox({ product }: { product: BuyBoxProduct }) {
   const { addItem } = useCart();
   const isUnique = product.condition === "seminovo" || product.condition === "raridade";
 
+  // Opções que escolhem a variação (botões, lista, radio) e adicionais (múltipla escolha, não mudam a variação).
+  const choiceOptions = product.options.filter((o) => o.display !== "multiselect" && o.values.length);
+  const addonOptions = product.options.filter((o) => o.display === "multiselect" && o.values.length);
   const [selected, setSelected] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      product.options.map((o) => [o.id, (o.values.find((v) => v.available) ?? o.values[0]).label]),
+      choiceOptions.map((o) => [o.id, (o.values.find((v) => v.available) ?? o.values[0]).label]),
     ),
   );
+  const [addons, setAddons] = useState<AddonSelection>({});
+  const toggleAddon = (code: string, label: string) => setAddons((cur) => {
+    const list = cur[code] ?? [];
+    const next = list.includes(label) ? list.filter((l) => l !== label) : [...list, label];
+    return { ...cur, [code]: next };
+  });
+  const addonLines: AddonLine[] = addonOptions.flatMap((o) => o.values
+    .filter((v) => addons[o.id]?.includes(v.label))
+    .map((v) => ({ code: o.id, option: o.name, label: v.label, price: v.price ?? 0 })));
+  const addonsTotal = addonLines.reduce((s, a) => s + a.price, 0);
   const variant = (product.variants ?? []).find((v) => Object.entries(selected).every(([key, value]) => v.options[key] === value));
   // Escolher um valor que não existe junto com as outras escolhas (ex.: 16 GB só em Novo) leva às demais opções da primeira variação que tem esse valor.
   function chooseOption(id: string, label: string) {
@@ -104,10 +117,13 @@ export function BuyBox({ product }: { product: BuyBoxProduct }) {
       return alt ? { ...next, ...Object.fromEntries(Object.entries(alt.options).filter(([k]) => k in next)) } : next;
     });
   }
-  const price = variant?.price ?? product.price;
-  const compareAt = variant ? variant.compareAt : product.compareAt;
+  // Os adicionais somam no preço (cartão, Pix e original), como o checkout cobra.
+  const basePrice = variant?.price ?? product.price;
+  const price = basePrice + addonsTotal;
+  const baseCompare = variant ? variant.compareAt : product.compareAt;
+  const compareAt = baseCompare ? baseCompare + addonsTotal : baseCompare;
   const discount = compareAt && compareAt > price ? Math.round((1 - price / compareAt) * 100) : null;
-  const cashPrice = variant?.cashPrice && variant.cashPrice < price ? variant.cashPrice : null;
+  const cashPrice = variant?.cashPrice && variant.cashPrice < basePrice ? variant.cashPrice + addonsTotal : null;
   const cashOff = cashPrice ? Math.round((1 - cashPrice / price) * 100) : 0;
   const available = variant ? variant.available : product.available;
   // A variação escolhida define a foto principal da galeria.
@@ -123,6 +139,25 @@ export function BuyBox({ product }: { product: BuyBoxProduct }) {
     if (product.available === 0 && !soldOutSent.current) { soldOutSent.current = true; track("stock_out_view", { slug: product.slug }); }
   }, [product.available, product.slug]);
   const [added, setAdded] = useState(false);
+  // "Avise-me quando chegar": só quando o produto inteiro está esgotado (o aviso é por produto, não por opção).
+  const productSoldOut = product.available === 0;
+  const [alertEmail, setAlertEmail] = useState("");
+  const [alertState, setAlertState] = useState<"idle" | "sending" | "done" | "error">("idle");
+  const [alertMessage, setAlertMessage] = useState("");
+  async function requestAlert(e: FormEvent) {
+    e.preventDefault();
+    setAlertState("sending");
+    try {
+      const response = await fetch("/api/stock-alerts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ productId: product.id, email: alertEmail }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error ?? "Não foi possível registrar o aviso.");
+      setAlertMessage(data.message ?? "Pronto! Avisamos por e-mail quando voltar ao estoque.");
+      setAlertState("done");
+    } catch (err) {
+      setAlertMessage(err instanceof Error ? err.message : "Não foi possível registrar o aviso.");
+      setAlertState("error");
+    }
+  }
   const [cep, setCep] = useState("");
   const [cepError, setCepError] = useState("");
   const [shipping, setShipping] = useState<ShippingOption[] | null>(null);
@@ -158,7 +193,14 @@ export function BuyBox({ product }: { product: BuyBoxProduct }) {
     };
     // Cor, armazenamento e condição seguem nos campos de sempre; as demais opções (RAM, edição, voltagem…) vão em `options`.
     const extra = Object.fromEntries(Object.entries(selected).filter(([k]) => k !== "color" && k !== "storage" && k !== "condition"));
-    addItem(cartProduct, { color: selected.color, storage: selected.storage, condition: selected.condition, options: Object.keys(extra).length ? extra : undefined, qty: isUnique ? 1 : qty });
+    const chosen = Object.fromEntries(Object.entries(addons).filter(([, list]) => list.length));
+    addItem(cartProduct, {
+      color: selected.color, storage: selected.storage, condition: selected.condition,
+      options: Object.keys(extra).length ? extra : undefined,
+      addons: Object.keys(chosen).length ? chosen : undefined,
+      addonLines: addonLines.length ? addonLines : undefined,
+      qty: isUnique ? 1 : qty,
+    });
     setAdded(true);
   }
 
@@ -251,13 +293,22 @@ export function BuyBox({ product }: { product: BuyBoxProduct }) {
             {formatBRL(cashPrice)} no Pix{cashOff > 0 ? <span className="ml-1.5 rounded-full bg-emerald-600/10 px-2 py-0.5 text-[11px] font-black">{cashOff}% off</span> : null}
           </div>
         )}
+        {addonsTotal > 0 && (
+          <div className="mt-1 text-xs font-semibold text-gray-600 dark:text-zinc-400">Inclui {formatBRL(addonsTotal)} em adicionais</div>
+        )}
         <div className="mt-1 text-sm text-gray-600 dark:text-zinc-400">
           ou {product.maxInstallments}x de{" "}
           <strong className="text-gray-900 dark:text-white">{formatBRL(installmentValue(price))}</strong> sem juros
         </div>
       </div>
 
-      {product.options.map((option) => (
+      {choiceOptions.map((option) => {
+        const isColor = isColorOption(option.id, option.name);
+        const display = option.display ?? "buttons";
+        const swatchOf = (v: OptionValue) => (isColor ? (isHex(v.swatch) ? v.swatch : colorSwatch(v.label)) : null);
+        const current = option.values.find((v) => v.label === selected[option.id]);
+        const currentSwatch = current ? swatchOf(current) : null;
+        return (
         <div key={option.id}>
           <div className="mb-2 flex items-baseline justify-between">
             <span id={`opt-${option.id}`} className="text-sm font-bold text-gray-900 dark:text-white">
@@ -265,12 +316,53 @@ export function BuyBox({ product }: { product: BuyBoxProduct }) {
             </span>
             <span className="text-xs text-gray-500 dark:text-zinc-400">{selected[option.id]}</span>
           </div>
-          <div role="radiogroup" aria-labelledby={`opt-${option.id}`} className={`flex flex-wrap ${isColorOption(option.id, option.name) ? "gap-3" : "gap-2"}`}>
+          {display === "select" ? (
+            <div className="relative">
+              {currentSwatch && <span aria-hidden className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 rounded-full border border-black/15 dark:border-white/20" style={{ background: currentSwatch }} />}
+              <select
+                aria-labelledby={`opt-${option.id}`}
+                value={selected[option.id] ?? ""}
+                onChange={(e) => chooseOption(option.id, e.target.value)}
+                className={`h-12 w-full appearance-none rounded-xl border-2 border-gray-200 bg-white pr-10 text-sm font-bold text-gray-900 outline-none transition focus:border-dino-red dark:border-zinc-700 dark:bg-zinc-900 dark:text-white ${currentSwatch ? "pl-12" : "pl-4"}`}
+              >
+                {option.values.map((value) => (
+                  <option key={value.label} value={value.label} disabled={!value.available}>
+                    {value.label}{value.available ? "" : " (esgotado)"}
+                  </option>
+                ))}
+              </select>
+              <svg aria-hidden viewBox="0 0 24 24" className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500" fill="none" stroke="currentColor" strokeWidth={2}><path d="m6 9 6 6 6-6" /></svg>
+            </div>
+          ) : display === "radio" ? (
+            <div role="radiogroup" aria-labelledby={`opt-${option.id}`} className="grid gap-2">
+              {option.values.map((value) => {
+                const checked = selected[option.id] === value.label;
+                const swatch = swatchOf(value);
+                return (
+                  <label
+                    key={value.label}
+                    className={`flex min-h-12 items-center gap-3 rounded-xl border-2 px-4 py-2 transition focus-within:ring-2 focus-within:ring-dino-red/40 ${
+                      checked ? "border-dino-red bg-dino-red/5" : "border-gray-200 hover:border-gray-400 dark:border-zinc-700 dark:hover:border-zinc-500"
+                    } ${value.available ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}
+                  >
+                    <input type="radio" name={`opt-${option.id}`} className="sr-only" checked={checked} disabled={!value.available} onChange={() => chooseOption(option.id, value.label)} />
+                    <span aria-hidden className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${checked ? "border-dino-red" : "border-gray-300 dark:border-zinc-600"}`}>
+                      {checked && <span className="h-2.5 w-2.5 rounded-full bg-dino-red" />}
+                    </span>
+                    {swatch && <span aria-hidden className="h-5 w-5 shrink-0 rounded-full border border-black/15 dark:border-white/20" style={{ background: swatch }} />}
+                    <span className={`flex-1 text-sm font-bold text-gray-900 dark:text-white ${value.available ? "" : "line-through"}`}>{value.label}</span>
+                    {!value.available && <span className="text-[10px] font-black uppercase text-gray-500">Esgotado</span>}
+                  </label>
+                );
+              })}
+            </div>
+          ) : (
+          <div role="radiogroup" aria-labelledby={`opt-${option.id}`} className={`flex flex-wrap ${isColor ? "gap-3" : "gap-2"}`}>
             {option.values.map((value) => {
               const checked = selected[option.id] === value.label;
-              const swatch = isColorOption(option.id, option.name) ? colorSwatch(value.label) : null;
+              const swatch = swatchOf(value);
               if (swatch) {
-                // Cor: bolinha com o nome ao lado; esgotada fica riscada e desabilitada.
+                // Cor: bolinha (cor exata do cadastro ou deduzida do nome); esgotada fica riscada e desabilitada.
                 return (
                   <button
                     key={value.label}
@@ -310,14 +402,43 @@ export function BuyBox({ product }: { product: BuyBoxProduct }) {
               );
             })}
           </div>
+          )}
         </div>
+        );
+      })}
+
+      {addonOptions.map((option) => (
+        <fieldset key={option.id}>
+          <legend className="mb-2 flex w-full items-baseline justify-between gap-2">
+            <span className="text-sm font-bold text-gray-900 dark:text-white">{option.name}</span>
+            <span className="text-xs text-gray-500 dark:text-zinc-400">Opcional · escolha quantos quiser</span>
+          </legend>
+          <div className="grid gap-2">
+            {option.values.map((value) => {
+              const on = Boolean(addons[option.id]?.includes(value.label));
+              return (
+                <label
+                  key={value.label}
+                  className={`flex min-h-12 items-center gap-3 rounded-xl border-2 px-4 py-2 transition focus-within:ring-2 focus-within:ring-dino-red/40 ${
+                    on ? "border-dino-red bg-dino-red/5" : "border-gray-200 hover:border-gray-400 dark:border-zinc-700 dark:hover:border-zinc-500"
+                  } ${value.available ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}
+                >
+                  <input type="checkbox" className="sr-only" checked={on} disabled={!value.available} onChange={() => toggleAddon(option.id, value.label)} />
+                  <span aria-hidden className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 ${on ? "border-dino-red bg-dino-red text-white" : "border-gray-300 dark:border-zinc-600"}`}>
+                    {on && <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={3}><path d="m5 12 5 5 9-10" /></svg>}
+                  </span>
+                  <span className="flex-1 text-sm font-bold text-gray-900 dark:text-white">{value.label}</span>
+                  <span className={`shrink-0 font-mono text-sm font-bold ${value.price ? "text-gray-900 dark:text-white" : "text-emerald-700 dark:text-emerald-400"}`}>
+                    {value.price ? `+ ${formatBRL(value.price)}` : "Grátis"}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
       ))}
 
-      {isUnique ? (
-        <p className="flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm font-semibold text-amber-700 dark:text-amber-300">
-          <span aria-hidden>◆</span> Unidade única: você recebe o item das fotos.
-        </p>
-      ) : (
+      {!isUnique && (
         lowStock && (
           <div>
             <div className="mb-1 flex justify-between text-xs">
@@ -368,9 +489,25 @@ export function BuyBox({ product }: { product: BuyBoxProduct }) {
             disabled={soldOut}
             className="h-14 min-w-0 flex-1 rounded-2xl bg-dino-red px-3 text-[15px] font-black leading-tight text-white sm:px-6 sm:text-sm sm:uppercase sm:tracking-wide shadow-lg shadow-dino-red/30 transition hover:bg-dino-red-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dino-red active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <span aria-live="polite">{soldOut ? "Avise-me quando chegar" : added ? "Adicionado ao carrinho ✓" : "Adicionar ao carrinho"}</span>
+            <span aria-live="polite">{soldOut ? (productSoldOut ? "Esgotado" : "Esgotado nesta opção") : added ? "Adicionado ao carrinho ✓" : "Adicionar ao carrinho"}</span>
           </button>
         </div>
+        {productSoldOut && (
+          <form onSubmit={requestAlert} className="space-y-2 rounded-2xl border border-gray-200 p-3 dark:border-zinc-800">
+            <label htmlFor="stock-alert-email" className="block text-sm font-bold text-gray-900 dark:text-white">Avise-me quando chegar</label>
+            {alertState === "done" ? (
+              <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">{alertMessage}</p>
+            ) : (
+              <>
+                <div className="flex gap-2">
+                  <input id="stock-alert-email" type="email" required value={alertEmail} onChange={(e) => setAlertEmail(e.target.value)} placeholder="seu@email.com" autoComplete="email" className="h-11 min-w-0 flex-1 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-900 outline-none focus:border-dino-red dark:border-zinc-700 dark:bg-zinc-950 dark:text-white" />
+                  <button type="submit" disabled={alertState === "sending"} className="h-11 rounded-xl bg-gray-900 px-4 text-sm font-bold text-white transition hover:bg-black disabled:opacity-50 dark:bg-white dark:text-zinc-950">{alertState === "sending" ? "Enviando…" : "Avisar"}</button>
+                </div>
+                {alertState === "error" ? <p role="alert" className="text-xs text-red-600 dark:text-red-400">{alertMessage}</p> : <p className="text-xs text-gray-500 dark:text-zinc-400">Mandamos um e-mail assim que voltar ao estoque.</p>}
+              </>
+            )}
+          </form>
+        )}
         <a
           href={whatsapp}
           target="_blank"

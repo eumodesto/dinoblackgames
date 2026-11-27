@@ -238,6 +238,9 @@ export function OrderStatusView({ number, token }: { number: string; token: stri
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold text-gray-900 dark:text-white">{i.name}</p>
                     <p className="text-xs text-gray-500 dark:text-zinc-400">{[...Object.values(i.options), i.condition === "seminovo" ? "Seminovo · unidade única" : ""].filter(Boolean).join(" · ")}</p>
+                    {i.addons && i.addons.length > 0 && (
+                      <p className="text-xs text-gray-500 dark:text-zinc-400">{i.addons.map((a) => `+ ${a.label}${a.price ? ` (${brl(a.price)})` : ""}`).join(" · ")}</p>
+                    )}
                     <p className="text-xs text-gray-500 dark:text-zinc-400">Qtd. {i.qty}</p>
                   </div>
                   <span className="font-mono text-sm font-black text-gray-900 dark:text-white">{brl(i.unitPrice * i.qty)}</span>

@@ -28,6 +28,38 @@ export const OPTION_PRESETS: OptionPreset[] = [
   { code: "modelo", name: "Modelo", kind: "chips", hint: "Versões do mesmo produto", suggestions: [] },
 ];
 
+/**
+ * Como a opção aparece para o cliente.
+ *   buttons/select/radio: escolhe a variação (cada combinação tem preço e estoque próprios).
+ *   multiselect: adicionais — o cliente marca quantos quiser; não gera combinações e cada valor pode somar um acréscimo.
+ */
+export type OptionDisplay = "buttons" | "select" | "radio" | "multiselect";
+export const OPTION_DISPLAYS: { value: OptionDisplay; label: string; hint: string }[] = [
+  { value: "buttons", label: "Botões", hint: "Valores lado a lado; bom para até 6 opções" },
+  { value: "select", label: "Lista (select)", hint: "Menu suspenso; bom para muitas opções" },
+  { value: "radio", label: "Opção única (radio)", hint: "Lista com bolinha; mostra todas as opções em linhas" },
+  { value: "multiselect", label: "Adicionais (múltipla escolha)", hint: "O cliente marca vários; cada um pode ter acréscimo de preço" },
+];
+export const isDisplay = (v: unknown): v is OptionDisplay => typeof v === "string" && OPTION_DISPLAYS.some((d) => d.value === v);
+
+/** Valor de uma opção: texto, cor exata opcional (#rrggbb) e acréscimo (só adicionais). */
+export type OptionValueDef = { label: string; swatch?: string | null; price?: number };
+export const isHex = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+
+/** Escolha de adicionais no carrinho: { codigo_da_opcao: ["Valor A", "Valor B"] }. */
+export type AddonSelection = Record<string, string[]>;
+export type AddonLine = { code: string; option: string; label: string; price: number };
+
+/** Chave estável para comparar escolhas de adicionais (mesmo item com adicionais diferentes = linhas diferentes). */
+export function addonsKey(sel?: AddonSelection | null): string {
+  if (!sel) return "";
+  return Object.keys(sel).filter((k) => sel[k]?.length).sort().map((k) => `${k}:${[...sel[k]].sort().join("|")}`).join(";");
+}
+
+/** Presets salvos pelo admin: valores extras por tipo e tipos novos. Guardados em store_settings.variant_presets. */
+export type SavedPresets = { values: Record<string, OptionValueDef[]>; types: { code: string; name: string; display: OptionDisplay; values: OptionValueDef[] }[] };
+export const emptyPresets = (): SavedPresets => ({ values: {}, types: [] });
+
 export const presetByName = (name: string) => OPTION_PRESETS.find((p) => fold(p.name) === fold(name));
 export const presetByCode = (code: string) => OPTION_PRESETS.find((p) => p.code === code);
 export const isColorOption = (code: string, name = "") => code === "color" || fold(name) === "cor";

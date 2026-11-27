@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { ProductCard } from "@/lib/types";
 import { track } from "@/lib/analytics-client";
+import { addonsKey, type AddonLine, type AddonSelection } from "@/lib/variant-options";
 
 export type CartLine = {
   key: string;
@@ -20,7 +21,12 @@ export type CartLine = {
   condition?: string;
   /** Demais opções escolhidas (Memória RAM, Edição, Voltagem…). Cor, armazenamento e condição ficam nos campos acima. */
   options?: Record<string, string>;
+  /** Adicionais marcados (múltipla escolha): códigos e valores, mais nome e acréscimo para mostrar no carrinho. */
+  addons?: AddonSelection;
+  addonLines?: AddonLine[];
 };
+
+type AddExtras = { color?: string; storage?: string; condition?: string; options?: Record<string, string>; addons?: AddonSelection; addonLines?: AddonLine[]; qty?: number };
 
 type CartContextValue = {
   items: CartLine[];
@@ -29,7 +35,7 @@ type CartContextValue = {
   setOpen: (open: boolean) => void;
   count: number;
   subtotal: number;
-  addItem: (product: ProductCard, extras?: { color?: string; storage?: string; condition?: string; options?: Record<string, string>; qty?: number }) => void;
+  addItem: (product: ProductCard, extras?: AddExtras) => void;
   removeItem: (key: string) => void;
   updateQty: (key: string, qty: number) => void;
   clear: () => void;
@@ -41,7 +47,10 @@ const STORAGE_KEY = "dinoblack-cart-v2";
 const MAX_QTY = 20;
 
 const optionsKey = (options?: Record<string, string>) => (options && Object.keys(options).length ? `|${JSON.stringify(Object.entries(options).sort(([a], [b]) => a.localeCompare(b)))}` : "");
-export const lineKey = (slug: string, color?: string, storage?: string, condition?: string, options?: Record<string, string>) => `${slug}|${color ?? ""}|${storage ?? ""}|${condition ?? ""}${optionsKey(options)}`;
+export const lineKey = (slug: string, color?: string, storage?: string, condition?: string, options?: Record<string, string>, addons?: AddonSelection) => {
+  const a = addonsKey(addons);
+  return `${slug}|${color ?? ""}|${storage ?? ""}|${condition ?? ""}${optionsKey(options)}${a ? `|+${a}` : ""}`;
+};
 
 type SavedLine = {
   slug: string;
@@ -50,6 +59,8 @@ type SavedLine = {
   storage?: string;
   condition?: string;
   options?: Record<string, string>;
+  addons?: AddonSelection;
+  addonLines?: AddonLine[];
   product: ProductCard;
 };
 
@@ -61,13 +72,15 @@ function read(): CartLine[] {
     return saved.flatMap((s) => {
       if (!s.product || !s.product.slug || !Number.isInteger(s.qty) || s.qty < 1) return [];
       return [{
-        key: lineKey(s.slug, s.color, s.storage, s.condition, s.options),
+        key: lineKey(s.slug, s.color, s.storage, s.condition, s.options, s.addons),
         product: s.product,
         qty: Math.min(MAX_QTY, s.qty),
         color: s.color,
         storage: s.storage,
         condition: s.condition,
         options: s.options,
+        addons: s.addons,
+        addonLines: s.addonLines,
       }];
     });
   } catch {
@@ -97,6 +110,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           storage: l.storage,
           condition: l.condition,
           options: l.options,
+          addons: l.addons,
+          addonLines: l.addonLines,
           product: {
             id: l.product.id,
             slug: l.product.slug,
@@ -118,8 +133,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  const addItem = useCallback((product: ProductCard, extras?: { color?: string; storage?: string; condition?: string; options?: Record<string, string>; qty?: number }) => {
-    const key = lineKey(product.slug, extras?.color, extras?.storage, extras?.condition, extras?.options);
+  const addItem = useCallback((product: ProductCard, extras?: AddExtras) => {
+    const key = lineKey(product.slug, extras?.color, extras?.storage, extras?.condition, extras?.options, extras?.addons);
     const add = Math.max(1, Math.min(MAX_QTY, extras?.qty ?? 1));
     track("add_to_cart", { slug: product.slug, value: product.price * add });
     setItems((prev) => {
@@ -127,7 +142,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (existing) {
         return prev.map((l) => (l.key === key ? { ...l, qty: Math.min(MAX_QTY, l.qty + add) } : l));
       }
-      return [...prev, { key, product, qty: add, color: extras?.color, storage: extras?.storage, condition: extras?.condition, options: extras?.options }];
+      return [...prev, { key, product, qty: add, color: extras?.color, storage: extras?.storage, condition: extras?.condition, options: extras?.options, addons: extras?.addons, addonLines: extras?.addonLines }];
     });
     setOpen(true);
   }, []);

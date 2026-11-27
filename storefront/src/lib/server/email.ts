@@ -172,7 +172,7 @@ export function sampleEmailData(): { variables: Record<string, string>; items: E
   return {
     variables: {
       name: "Cliente de Teste", order_number: "DB-1234", total: "R$ 7.549,90", status: "Pagamento aprovado", tracking_code: "BR123456789XX",
-      payment_method: "Pix", customer_email: "cliente@exemplo.com", reason: "Produto chegou com defeito", pending_minutes: "15", product_name: "Console PlayStation 5 Pro",
+      payment_method: "Pix", customer_email: "cliente@exemplo.com", reason: "Produto chegou com defeito", pending_minutes: "15", product_name: "Console PlayStation 5 Pro", product_url: `${env.siteUrl}/produto/console-playstation-5-pro`,
       order_url: `${env.siteUrl}/checkout/confirmacao/DB-1234`, admin_url: `${env.siteUrl}/admin/pedidos`, role: "Gerente de Loja", staff_email: "novo.usuario@exemplo.com",
       temp_password: "Dino-7Hq2-Xk9m", permissions: "Pedidos, Produtos, Cupons",
     },

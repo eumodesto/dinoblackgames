@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { MediaPicker } from "./MediaPicker";
 
 const input = "mt-1 h-11 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-sm text-white outline-none focus:border-dino-red";
 const label = "text-xs font-bold uppercase tracking-wide text-zinc-400";
@@ -11,6 +12,7 @@ export function AdminImageField({ title, value, onChange, placeholder, uploadNam
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
+  const [picking, setPicking] = useState(false);
 
   async function upload(files: FileList | null) {
     const file = files?.[0];
@@ -51,6 +53,7 @@ export function AdminImageField({ title, value, onChange, placeholder, uploadNam
           <div className="flex flex-wrap items-center gap-2">
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => void upload(e.target.files)} />
             <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="h-10 rounded-xl bg-dino-red px-4 text-sm font-bold text-white disabled:opacity-50">{busy ? "Enviando..." : value ? "Trocar imagem" : "Enviar imagem"}</button>
+            <button type="button" onClick={() => setPicking(true)} className="h-10 rounded-xl border border-zinc-700 px-4 text-sm font-bold text-zinc-300 hover:border-dino-red hover:text-white">Escolher da galeria</button>
             {value && <button type="button" onClick={() => onChange("")} className="h-10 rounded-xl border border-zinc-700 px-4 text-sm font-bold text-zinc-300 hover:border-dino-red hover:text-white">Remover</button>}
             <span className="text-xs text-zinc-500">ou arraste um arquivo aqui (JPG, PNG, WebP · até 4 MB)</span>
           </div>
@@ -58,6 +61,7 @@ export function AdminImageField({ title, value, onChange, placeholder, uploadNam
           {error && <p role="alert" className="text-xs font-semibold text-red-300">{error}</p>}
         </div>
       </div>
+      <MediaPicker open={picking} onClose={() => setPicking(false)} onPick={([item]) => item && onChange(item.url)} />
     </div>
   );
 }

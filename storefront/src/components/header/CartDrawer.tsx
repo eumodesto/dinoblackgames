@@ -131,6 +131,11 @@ export function CartDrawer() {
                         {line.condition}
                       </span>
                     )}
+                    {(line.addonLines ?? []).map((a) => (
+                      <span key={`${a.code}:${a.label}`} className="rounded-full bg-dino-red/10 px-2 py-0.5 text-[10px] font-semibold text-dino-red">
+                        + {a.label}
+                      </span>
+                    ))}
                   </div>
                   <div className="mt-2 flex items-center justify-between gap-2">
                     <div className="inline-flex items-center overflow-hidden rounded-lg border border-gray-200 dark:border-zinc-700">

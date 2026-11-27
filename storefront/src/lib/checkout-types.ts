@@ -7,6 +7,8 @@ export type CartItemInput = {
   condition?: string;
   /** Demais opções escolhidas (Memória RAM, Edição…): o servidor acha a variação por todas elas. */
   options?: Record<string, string>;
+  /** Adicionais marcados (múltipla escolha): { codigo: ["Valor A", "Valor B"] }. O servidor soma os acréscimos. */
+  addons?: Record<string, string[]>;
   qty: number;
 };
 
@@ -20,6 +22,9 @@ export type QuoteLine = {
   qty: number;
   unitPrice?: number;
   listPrice?: number;
+  /** Adicionais aceitos pelo servidor (já incluídos no unitPrice) e a soma dos acréscimos. */
+  addons?: { code: string; option: string; label: string; price: number }[];
+  addonsTotal?: number;
   /** Preço no Pix desta linha (se houver) e se o servidor já o aplicou à cotação. */
   cashPrice?: number | null;
   cashApplied?: boolean;
@@ -121,7 +126,7 @@ export type OrderDto = {
   expiresAt: string | null;
   customer: { name: string | null; email: string | null };
   address: Partial<AddressInput> | null;
-  items: { slug?: string; name: string; image: string | null; options: Record<string, string>; qty: number; unitPrice: number; condition: string }[];
+  items: { slug?: string; name: string; image: string | null; options: Record<string, string>; addons?: { option: string; label: string; price: number }[]; qty: number; unitPrice: number; condition: string }[];
   payment: PaymentDto | null;
   simulated: boolean;
 };
