@@ -1,5 +1,6 @@
 import "server-only";
 import { getSql, type Sql } from "./sql";
+import { decodeEntities } from "@/lib/html-entities";
 import { EXTENDED_STATUSES, ORDER_TRANSITIONS, isOrderStatus, statusLabel } from "@/lib/order-status";
 import { STATUS_EVENT } from "@/lib/store-events";
 import { notifyLater, notifyCustomStatusLater } from "./notify";
@@ -141,13 +142,6 @@ type ListingRow = {
   facets: Record<string, string[]>;
 };
 
-/** Nomes importados do WooCommerce chegam com entidades HTML (ex.: &#x2122;). Decodifica só na exibição. */
-function decodeEntities(value: string): string {
-  return value
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
-    .replace(/&(amp|quot|apos|lt|gt|nbsp);/g, (_, n: string) => ({ amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " " })[n] ?? _);
-}
 
 function toListing(r: ListingRow): ProductListing {
   const price = Number(r.current_price);

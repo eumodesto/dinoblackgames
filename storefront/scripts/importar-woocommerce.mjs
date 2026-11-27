@@ -13,6 +13,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
+import { decodeEntities } from "../src/lib/html-entities.ts";
 import { htmlToText, summarize, parseVideoUrl, normalizeTags, countTagUsage, fold, slugify, seoImageName } from "../src/lib/catalog-normalize.ts";
 
 const [csvPath, ref] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
@@ -116,6 +117,8 @@ const byId = new Map(rows.map((r) => [r["ID"], r]));
 const children = new Map();
 for (const r of rows) if (r["Tipo"] === "variation") { const pid = r["Ascendente"].replace(/^id:/, ""); (children.get(pid) ?? children.set(pid, []).get(pid)).push(r); }
 const topLevel = rows.filter((r) => r["Tipo"] !== "variation");
+// O WooCommerce exporta o nome com entidades HTML (ex.: &#x2122;); decodificado aqui, o nome, o slug e o alt das fotos saem limpos.
+for (const r of rows) if (typeof r["Nome"] === "string") r["Nome"] = decodeEntities(r["Nome"]).trim();
 
 const label = (v) => v.replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim().replace(/^semi-novo$/i, "Semi-novo").replace(/^novo$/i, "Novo");
 const OPTION_CODE = { "condição": "condition", condicao: "condition", armazenamento: "storage", cor: "color" };

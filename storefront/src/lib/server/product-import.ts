@@ -5,6 +5,7 @@ import {
 } from "@/lib/product-csv";
 import { PRODUCT_TYPES, TYPE_LABEL } from "./product-admin";
 import { getSql } from "./sql";
+import { decodeEntities } from "@/lib/html-entities";
 import { variantExtrasSupported } from "./variant-support";
 
 // ---------------------------------------------------------------------------- exportar
@@ -221,7 +222,8 @@ async function prepare(csv: string): Promise<{ analysis: ImportAnalysis; prepare
     if (skuRaw && !/^[A-Za-z0-9._-]{3,40}$/.test(skuRaw)) errors.push(at(rowsOf[0], `SKU “${skuRaw}” inválido (use letras, números, ponto, hífen ou sublinhado, de 3 a 40 caracteres).`));
     if (isNew && skuRaw) payload.sku = skuRaw;
 
-    const name = first.nome ?? "";
+    // Planilhas exportadas do WooCommerce trazem entidades HTML no nome (ex.: &#x2122;).
+    const name = decodeEntities(first.nome ?? "").trim();
     if (name) { if (name.length > 200) errors.push(at(rowsOf[0], "nome passa de 200 caracteres.")); payload.name = name; }
     else if (isNew) errors.push(at(rowsOf[0], "nome é obrigatório em produto novo."));
 
