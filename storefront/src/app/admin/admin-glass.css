@@ -161,6 +161,15 @@
 
 .gd-dock { position: absolute; z-index: 3; display: flex; align-items: center; gap: 3px; padding: 4px; border-radius: 999px; }
 .gd-dock-side { flex-direction: column; left: -24px; top: clamp(66px, 16vh, 153px); }
+/*
+ * A barra lateral fica fixa na tela ao rolar: o trilho cobre a altura do palco e a barra gruda (sticky) exatamente
+ * onde aparece com a página no topo. 95px = espaço acima do palco (24 de margem + 60 da barra superior + 11).
+ */
+.gd-dock-rail { position: absolute; z-index: 3; left: -24px; top: 0; bottom: 0; pointer-events: none; }
+.gd-dock-rail > .gd-dock-side {
+  position: sticky; left: auto; pointer-events: auto;
+  margin-top: clamp(66px, 16vh, 153px); top: calc(95px + clamp(66px, 16vh, 153px));
+}
 .gd-dock-side a { padding: 0; }
 .gd-dock-side .gd-dock-text { display: none; }
 .gd-dock-tip {
@@ -417,7 +426,7 @@
   .gd-stage { border-radius: 23px; }
   .gd-stage-scroll { min-block-size: 0; padding: 15px 13px 17px; }
   .gd-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .gd-dock-side { display: none; }
+  .gd-dock-side, .gd-dock-rail { display: none; }
   .gd-preview-fab {
     position: fixed; z-index: 40; right: 14px; bottom: calc(70px + env(safe-area-inset-bottom));
     display: flex; flex-direction: row; gap: 7px; block-size: 46px; padding: 0 17px; border-radius: 999px; font-size: 13px;

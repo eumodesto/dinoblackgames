@@ -284,7 +284,8 @@ export function AdminShell({ children, access, me }: { children: ReactNode; acce
           <main className="gd-stage">
             <div className="gd-stage-scroll">{children}</div>
           </main>
-          <SideDock pathname={pathname} access={access} />
+          {/* Trilho da altura do palco: a barra lateral gruda na mesma posição da tela ao rolar a página. */}
+          <div className="gd-dock-rail"><SideDock pathname={pathname} access={access} /></div>
           <Dock pathname={pathname} access={access} />
         </div>
         <footer className="gd-footer"><span>DinoBlack Games e Informática</span></footer>
