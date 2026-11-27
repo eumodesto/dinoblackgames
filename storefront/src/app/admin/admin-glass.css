@@ -182,8 +182,9 @@
 }
 .gd-preview-btn:hover, .gd-preview-fab:hover { filter: brightness(1.1); transform: translateY(-1px); }
 .gd-preview-btn:focus-visible, .gd-preview-fab:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.gd-preview-btn { inline-size: 44px; block-size: 52px; border-radius: 999px; font-size: 8.5px; letter-spacing: .02em; text-transform: uppercase; }
-.gd-preview-btn svg { width: 18px; height: 18px; }
+.gd-preview-btn { inline-size: 44px; block-size: 44px; border-radius: 999px; }
+.gd-preview-btn svg { width: 20px; height: 20px; }
+.gd-preview-btn .gd-preview-label { display: none; }
 .gd-preview-btn:is(:hover, :focus-visible) .gd-dock-tip { display: inline; color: var(--gd-ink); font-size: 11px; text-transform: none; letter-spacing: 0; font-weight: 800; }
 .gd-preview-fab { display: none; }
 .gd-dock-bottom {
