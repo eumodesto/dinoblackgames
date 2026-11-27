@@ -16,7 +16,7 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 
 const INTEGRATIONS: { href: string; title: string; text: string; icons: IntegrationSlug[] }[] = [
-  { href: "/admin/configuracoes/integracoes/mercado-pago", title: "Mercado Pago", text: "Pix, cartão de crédito e débito, webhook, status da conexão e desempenho dos pagamentos.", icons: ["mercadopago"] },
+  { href: "/admin/configuracoes/integracoes/pagamento", title: "Pagamento", text: "Gateways de pagamento. Mercado Pago: credenciais de teste e produção, Pix, cartão de crédito e débito, webhook e desempenho.", icons: ["mercadopago"] },
   { href: "/admin/configuracoes/integracoes/resend", title: "Resend", text: "Remetente e chave para enviar os e-mails da loja.", icons: ["resend"] },
   { href: "/admin/configuracoes/integracoes/analytics", title: "Analytics e conversões", text: "Google Analytics, Google Ads, Meta (Pixel e API de Conversões) e Microsoft Clarity.", icons: ["googleanalytics", "googleads", "meta", "clarity"] },
 ];

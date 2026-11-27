@@ -3,6 +3,7 @@ import "server-only";
 /**
  * Configuração do checkout, lida só no servidor.
  *
+ * As credenciais do Mercado Pago podem vir do painel (Integrações → Pagamento); estas variáveis são o fallback.
  * MP_MODE:
  *   simulated (padrão)  nenhuma chamada ao Mercado Pago; cartão aprova, Pix e boleto ficam pendentes. Sem cobrança real.
  *   live                cria pagamentos REAIS no Mercado Pago com MP_ACCESS_TOKEN. Só ligue de propósito.
@@ -85,16 +86,4 @@ export const env = {
   },
 };
 
-export function checkoutReady() {
-  // Banco em memória é permitido apenas no modo simulado. Nunca devemos
-  // aceitar pagamentos reais com dados que desaparecem ao reiniciar a função.
-  const db = Boolean(env.databaseUrl) || (mpMode() === "simulated" && env.localDb);
-  const livePaymentsReady =
-    Boolean(env.mpAccessToken) &&
-    Boolean(env.mpPublicKey) &&
-    Boolean(env.mpWebhookSecret) &&
-    env.siteUrl.startsWith("https://");
-  const payments = mpMode() === "simulated" || livePaymentsReady;
-  const shipping = Boolean(env.superfreteToken || env.melhorEnvioToken);
-  return { db, payments, shipping, ok: db && payments };
-}
+// A prontidão do checkout depende também das credenciais salvas no painel: ver checkoutReadiness() em mp-settings.ts.

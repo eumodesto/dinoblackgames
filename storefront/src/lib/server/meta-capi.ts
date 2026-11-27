@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { env, mpMode } from "./env";
+import { env } from "./env";
+import { getMpRuntime, isRealMoney } from "./mp-settings";
 import { getSql } from "./sql";
 import { getTrackingSettings } from "./tracking-settings";
 
@@ -51,11 +52,11 @@ export async function sendMetaTestEvent() {
 /**
  * Compra confirmada, enviada pelo servidor (não depende de o cliente voltar à página de confirmação).
  * O event_id é o número do pedido, o mesmo usado pelo Pixel no navegador: a Meta junta os dois e conta uma só vez.
- * Só dispara em produção (modo live); nunca bloqueia o pagamento.
+ * Só dispara com dinheiro real (live fora do ambiente de teste); nunca bloqueia o pagamento.
  */
 export async function sendMetaPurchase(orderNumber: string): Promise<void> {
   try {
-    if (mpMode() !== "live" || !capiTokenConfigured()) return;
+    if (!capiTokenConfigured() || !isRealMoney(await getMpRuntime())) return;
     const s = (await getTrackingSettings()).meta;
     if (!s.enabled || !s.capi || !s.pixelId) return;
     const sql = await getSql();

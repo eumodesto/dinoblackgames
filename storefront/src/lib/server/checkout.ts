@@ -14,10 +14,10 @@ import {
   type QuoteResponse,
 } from "@/lib/checkout-types";
 import type { MpSettings } from "@/lib/mp-config";
-import { env, mpMode } from "./env";
+import { env } from "./env";
 import { sendMetaPurchase } from "./meta-capi";
-import { getMpSettings } from "./mp-settings";
-import { MpError, mpCreatePayment, mpGetPayment, toSyncPayload, type MpPayment } from "./mp";
+import { getMpRuntime, getMpSettings, type MpRuntime } from "./mp-settings";
+import { MpError, idempotencyKey, mpCancelPayment, mpCreatePayment, mpGetPayment, toSyncPayload, type MpPayment } from "./mp";
 import { findQuotedShipping, quoteShipping } from "./shipping-quote";
 import { getSql } from "./sql";
 import { currentProductSlugs } from "./catalog";
@@ -235,7 +235,7 @@ async function loadOrder(number: string, token: string) {
   return { sql, order };
 }
 
-async function toDto(sql: Awaited<ReturnType<typeof getSql>>, order: OrderRow): Promise<OrderDto> {
+async function toDto(sql: Awaited<ReturnType<typeof getSql>>, order: OrderRow, rt: MpRuntime): Promise<OrderDto> {
   const items = await sql.query<{ quantity: number; unit_price: string | number; slug: string | null; snapshot: { name: string; image?: string | null; options?: Record<string, string>; addons?: { option: string; label: string; price: number }[]; condition?: string } }>(
     "select oi.quantity, oi.unit_price, oi.snapshot, (select p.slug from products p where p.id = oi.product_id) as slug from order_items oi where oi.order_id = $1::uuid order by oi.id",
     [order.id],
@@ -285,14 +285,14 @@ async function toDto(sql: Awaited<ReturnType<typeof getSql>>, order: OrderRow): 
     payment,
     // Título e texto do status configurados no painel (Configurações → Status do pedido).
     statusInfo: customerView(await getStatusConfig(), order.status, order.custom_status ?? null),
-    simulated: mpMode() === "simulated",
+    simulated: rt.mode === "simulated",
   };
 }
 
 // ---------------------------------------------------------------------------- pagamento
 const ALLOWED_METHOD = /^[a-z0-9_]{2,30}$/;
 
-function buildMpBody(order: OrderRow, items: { name: string; qty: number; unitPrice: number }[], form: Record<string, unknown>, settings: MpSettings) {
+function buildMpBody(order: OrderRow, items: { name: string; qty: number; unitPrice: number }[], form: Record<string, unknown>, settings: MpSettings, rt: MpRuntime) {
   const methodId = str(form.payment_method_id, 30);
   if (!ALLOWED_METHOD.test(methodId)) throw new CheckoutError("Forma de pagamento inválida.");
   const isPix = methodId === "pix";
@@ -356,11 +356,14 @@ function buildMpBody(order: OrderRow, items: { name: string; qty: number; unitPr
     // Débito é sempre à vista; no crédito vale o teto definido no admin.
     body.installments = isDebit ? 1 : Math.min(settings.maxInstallments, Math.max(1, Number(form.installments) || 1));
     if (form.issuer_id) body.issuer_id = Number(form.issuer_id);
+    // Opcional no painel: só aprovado ou recusado (sem "em análise"). Desligado por padrão, como era antes.
+    if (settings.binaryMode) body.binary_mode = true;
   }
   if (isPix) {
     body.date_of_expiration = new Date(new Date(order.placed_at).getTime() + ORDER_PAY_WINDOW_MINUTES * 60_000).toISOString().replace("Z", "+00:00");
   }
-  if (env.siteUrl.startsWith("https://")) body.notification_url = `${env.siteUrl}/api/webhooks/mercadopago`;
+  // No simulado não há quem chame; nos demais casos o Mercado Pago exige https.
+  if (rt.mode === "live" && env.siteUrl.startsWith("https://")) body.notification_url = `${env.siteUrl}/api/webhooks/mercadopago`;
   return body;
 }
 
@@ -390,13 +393,14 @@ export async function payOrder(number: string, token: string, form: Record<strin
     "select quantity, unit_price, snapshot from order_items where order_id = $1::uuid",
     [order.id],
   );
-  const body = buildMpBody(order, items.map((i) => ({ name: i.snapshot.name, qty: i.quantity, unitPrice: Number(i.unit_price) })), form, await getMpSettings());
+  const rt = await getMpRuntime();
+  const body = buildMpBody(order, items.map((i) => ({ name: i.snapshot.name, qty: i.quantity, unitPrice: Number(i.unit_price) })), form, await getMpSettings(), rt);
 
-  // Mesma chave + mesmo pedido = o Mercado Pago não cobra duas vezes se o cliente clicar de novo.
+  // Mesmo pedido + mesma tentativa + mesmo corpo = mesma chave: o Mercado Pago não cobra duas vezes um clique repetido.
   const attempt = (await sql.query<{ n: number }>("select count(*)::int as n from payments where order_id = $1::uuid", [order.id]))[0].n;
   let mp: MpPayment;
   try {
-    mp = await mpCreatePayment(body, `${order.number}-${body.payment_method_id}-${attempt}`);
+    mp = await mpCreatePayment(body, idempotencyKey(order.number, attempt, body), rt);
   } catch (e) {
     if (e instanceof MpError) {
       console.error("[checkout] Mercado Pago recusou a criação do pagamento:", e.status, e.message);
@@ -410,7 +414,7 @@ export async function payOrder(number: string, token: string, form: Record<strin
 
   await syncPayment(sql, order.number, mp);
   const [fresh] = await sql.query<OrderRow>("select * from orders where id = $1::uuid", [order.id]);
-  const dto = await toDto(sql, fresh);
+  const dto = await toDto(sql, fresh, rt);
   const message =
     mp.status === "rejected" ? rejectionMessage(mp.status_detail ?? "") : mp.status === "approved" ? "Pagamento aprovado!" : undefined;
   return { order: dto, message };
@@ -433,6 +437,7 @@ function rejectionMessage(detail: string) {
 /** Consulta o pedido e, se houver pagamento pendente no Mercado Pago, confere o status agora (não depende só do webhook). */
 export async function getOrderStatus(number: string, token: string, refresh = true): Promise<OrderDto> {
   const { sql, order } = await loadOrder(number, token);
+  const rt = await getMpRuntime();
   if (refresh && (order.status === "pending_payment" || order.status === "payment_failed")) {
     const pending = await sql.query<{ provider_ref: string }>(
       "select provider_ref from payments where order_id = $1::uuid and provider = 'mercadopago' and status in ('pending','authorized') and provider_ref is not null",
@@ -440,16 +445,16 @@ export async function getOrderStatus(number: string, token: string, refresh = tr
     );
     for (const p of pending) {
       try {
-        const mp = await mpGetPayment(p.provider_ref);
+        const mp = await mpGetPayment(p.provider_ref, rt);
         if (mp) await syncPayment(sql, order.number, mp);
       } catch (e) {
         console.error("[checkout] falha ao conferir pagamento", p.provider_ref, e instanceof Error ? e.message : e);
       }
     }
     const [fresh] = await sql.query<OrderRow>("select * from orders where id = $1::uuid", [order.id]);
-    return toDto(sql, fresh);
+    return toDto(sql, fresh, rt);
   }
-  return toDto(sql, order);
+  return toDto(sql, order, rt);
 }
 
 /** O cliente desiste ou volta para editar os dados: cancela o pedido pendente e devolve o estoque. */
@@ -457,6 +462,19 @@ export async function cancelPendingOrder(number: string, token: string): Promise
   const { sql, order } = await loadOrder(number, token);
   if (order.status !== "pending_payment" && order.status !== "payment_failed") throw new CheckoutError("Este pedido não pode mais ser cancelado.", 409);
   await sql.query("select cancel_order($1::uuid, 'Cancelado pelo cliente no checkout')", [order.id]);
+  // O QR do Pix continuaria pagável até expirar: cancela no Mercado Pago o que ainda está pendente (melhor esforço;
+  // se falhar, um pagamento tardio cai no alerta de "pagamento em pedido cancelado").
+  const pending = await sql.query<{ provider_ref: string }>(
+    "select provider_ref from payments where order_id = $1::uuid and provider = 'mercadopago' and status = 'pending' and provider_ref is not null",
+    [order.id],
+  );
+  for (const p of pending) {
+    try {
+      await mpCancelPayment(p.provider_ref);
+    } catch (e) {
+      console.warn("[checkout] não foi possível cancelar no Mercado Pago o pagamento pendente", p.provider_ref, e instanceof MpError ? e.status : e instanceof Error ? e.message : e);
+    }
+  }
   notifyLater("order.cancelled", number, { reason: "Cancelado pelo cliente" });
 }
 

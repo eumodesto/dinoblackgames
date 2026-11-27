@@ -1,6 +1,7 @@
 import "server-only";
-import { createHmac, timingSafeEqual } from "node:crypto";
-import { env, mpMode } from "./env";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { env } from "./env";
+import { getMpRuntime, type MpRuntime } from "./mp-settings";
 
 /** Campos do pagamento do Mercado Pago que o checkout usa. */
 export type MpPayment = {
@@ -87,17 +88,19 @@ export function simApprove(id: string): MpPayment | null {
 }
 
 // ---------------------------------------------------------------------------- modo real
-async function mpFetch<T>(path: string, init: RequestInit & { idempotencyKey?: string } = {}): Promise<T> {
-  if (!env.mpAccessToken) throw new MpError("MP_ACCESS_TOKEN não configurado", 500);
+async function mpFetch<T>(rt: MpRuntime, path: string, init: RequestInit & { idempotencyKey?: string } = {}): Promise<T> {
+  if (!rt.accessToken) throw new MpError("Access Token do Mercado Pago não configurado", 500);
   const { idempotencyKey, ...rest } = init;
-  const res = await fetch(`${env.mpApiBase}${path}`, {
+  const res = await fetch(`${rt.apiBase}${path}`, {
     ...rest,
     headers: {
-      Authorization: `Bearer ${env.mpAccessToken}`,
+      Authorization: `Bearer ${rt.accessToken}`,
       "Content-Type": "application/json",
       ...(idempotencyKey ? { "X-Idempotency-Key": idempotencyKey } : {}),
     },
     cache: "no-store",
+    // O Mercado Pago costuma responder em menos de 2 s; sem limite, um travamento prenderia a função até o timeout da plataforma.
+    signal: AbortSignal.timeout(20_000),
   });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
@@ -106,37 +109,75 @@ async function mpFetch<T>(path: string, init: RequestInit & { idempotencyKey?: s
   return data as T;
 }
 
-export async function mpCreatePayment(body: Record<string, unknown>, idempotencyKey: string): Promise<MpPayment> {
-  if (mpMode() === "simulated") return simCreate(body);
-  return mpFetch<MpPayment>("/v1/payments", { method: "POST", body: JSON.stringify(body), idempotencyKey });
+/**
+ * Chave de idempotência (X-Idempotency-Key, obrigatória no POST /v1/payments).
+ * Inclui um resumo do corpo: dois cliques com o mesmo cartão viram uma cobrança só, mas uma nova tentativa com outro
+ * token de cartão (o token é de uso único) ganha chave nova em vez de receber de volta o erro guardado da anterior.
+ */
+export function idempotencyKey(orderNumber: string, attempt: number, body: Record<string, unknown>) {
+  const digest = createHash("sha256").update(JSON.stringify(body)).digest("hex").slice(0, 24);
+  return `${orderNumber}-${attempt}-${digest}`;
 }
 
-export async function mpGetPayment(id: string): Promise<MpPayment | null> {
-  if (mpMode() === "simulated") return simStore().get(id) ?? null;
+export async function mpCreatePayment(body: Record<string, unknown>, key: string, rt?: MpRuntime): Promise<MpPayment> {
+  const r = rt ?? (await getMpRuntime());
+  if (r.mode === "simulated") return simCreate(body);
+  return mpFetch<MpPayment>(r, "/v1/payments", { method: "POST", body: JSON.stringify(body), idempotencyKey: key });
+}
+
+export async function mpGetPayment(id: string, rt?: MpRuntime): Promise<MpPayment | null> {
+  const r = rt ?? (await getMpRuntime());
+  if (r.mode === "simulated") return simStore().get(id) ?? null;
   try {
-    return await mpFetch<MpPayment>(`/v1/payments/${encodeURIComponent(id)}`);
+    return await mpFetch<MpPayment>(r, `/v1/payments/${encodeURIComponent(id)}`);
   } catch (e) {
     if (e instanceof MpError && e.status === 404) return null;
     throw e;
   }
 }
 
+/** Cancela um pagamento ainda não aprovado (Pix pendente, cartão em análise): PUT /v1/payments/{id} com status cancelled. */
+export async function mpCancelPayment(id: string, rt?: MpRuntime): Promise<MpPayment> {
+  const r = rt ?? (await getMpRuntime());
+  if (r.mode === "simulated") {
+    const p = simStore().get(id);
+    if (!p) throw new MpError("pagamento simulado não encontrado", 404);
+    p.status = "cancelled";
+    p.status_detail = "by_collector";
+    return p;
+  }
+  return mpFetch<MpPayment>(r, `/v1/payments/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ status: "cancelled" }) });
+}
+
+/** Monta o manifesto da assinatura como na documentação: só entram as partes presentes, nesta ordem. */
+export function signatureManifest(dataId: string, requestId: string | null, ts: string) {
+  // O id vem da query string (data.id); se for alfanumérico, o Mercado Pago assina em minúsculas.
+  const id = /^[a-z0-9]+$/i.test(dataId) ? dataId.toLowerCase() : dataId;
+  return `${id ? `id:${id};` : ""}${requestId ? `request-id:${requestId};` : ""}ts:${ts};`;
+}
+
 /**
- * Valida a assinatura do webhook (cabeçalho x-signature).
+ * Valida a assinatura do webhook (cabeçalho x-signature: "ts=...,v1=..."), HMAC-SHA256 do manifesto com a chave secreta.
  *
- * O modo simulado não recebe eventos externos e precisa continuar livre para
- * os testes locais. No modo live, a ausência do segredo deve bloquear o
- * webhook: consultar a API depois não substitui a autenticação da origem.
+ * O modo simulado (só pelas variáveis) não recebe eventos externos e continua livre para os testes locais.
+ * Fora dele, sem segredo configurado o webhook é recusado: consultar a API depois não substitui autenticar a origem.
+ * Aceita qualquer segredo conhecido (teste e produção do painel, e a variável), porque a notificação de teste e a
+ * de produção podem chegar enquanto o painel está no outro ambiente.
  */
-export function verifyWebhookSignature(opts: { signature: string | null; requestId: string | null; dataId: string }): boolean {
-  if (mpMode() === "simulated") return true;
-  if (!env.mpWebhookSecret) return false;
-  if (!opts.signature) return false;
-  const parts = Object.fromEntries(opts.signature.split(",").map((p) => p.trim().split("=") as [string, string]));
-  if (!parts.ts || !parts.v1) return false;
-  const manifest = `id:${opts.dataId.toLowerCase()};request-id:${opts.requestId ?? ""};ts:${parts.ts};`;
-  const expected = createHmac("sha256", env.mpWebhookSecret).update(manifest).digest("hex");
-  const a = Buffer.from(expected);
-  const b = Buffer.from(parts.v1);
-  return a.length === b.length && timingSafeEqual(a, b);
+export function verifyWebhookSignature(opts: { signature: string | null; requestId: string | null; dataId: string }, rt: MpRuntime): boolean {
+  if (rt.mode === "simulated") return true;
+  if (rt.webhookSecrets.length === 0 || !opts.signature) return false;
+  const parts = Object.fromEntries(
+    opts.signature.split(",").map((p) => {
+      const [k, ...v] = p.trim().split("=");
+      return [k, v.join("=")] as [string, string];
+    }),
+  );
+  if (!parts.ts || !parts.v1 || !/^[0-9a-f]{64}$/i.test(parts.v1)) return false;
+  const manifest = signatureManifest(opts.dataId, opts.requestId, parts.ts);
+  const received = Buffer.from(parts.v1.toLowerCase());
+  return rt.webhookSecrets.some((secret) => {
+    const expected = Buffer.from(createHmac("sha256", secret).update(manifest).digest("hex"));
+    return expected.length === received.length && timingSafeEqual(expected, received);
+  });
 }

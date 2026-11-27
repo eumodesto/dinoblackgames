@@ -3,13 +3,20 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { MP_DESCRIPTOR_MAX, MP_MAX_INSTALLMENTS, normalizeDescriptor, type MpSettings } from "@/lib/mp-config";
 import { brl } from "@/lib/checkout-types";
+import { ORDER_PAY_WINDOW_MINUTES } from "@/lib/checkout-types";
 import { AdminSelect } from "./AdminSelect";
+import MercadoPagoCredentialsForm, { type EnvFallback, type GatewayView } from "./MercadoPagoCredentialsForm";
 
 type CredentialKind = "test" | "app_usr" | "unknown";
 type Payload = {
   settings: MpSettings;
+  gateway: GatewayView;
+  canSeal: boolean;
+  envFallback: EnvFallback;
   credentials: {
     mode: "simulated" | "live";
+    source: "panel" | "env";
+    environment: "test" | "production" | "env";
     accessToken: { set: boolean; kind: CredentialKind };
     publicKey: { set: boolean; kind: CredentialKind; hint: string };
     webhookSecret: { set: boolean };
@@ -25,7 +32,16 @@ type Payload = {
   };
 };
 type Brand = { id: string; name: string; type: "credit_card" | "debit_card" | "pix"; thumbnail: string | null };
-type Connection = { state: "connected" | "missing" | "invalid" | "unreachable"; message: string; checkedAt: string; account?: { id: string; nickname: string; siteId: string }; brands: Brand[]; brandsFromReference: boolean };
+type Connection = {
+  state: "connected" | "missing" | "invalid" | "unreachable";
+  message: string;
+  checkedAt: string;
+  account?: { id: string; nickname: string; siteId: string };
+  brands: Brand[];
+  brandsFromReference: boolean;
+  publicKey?: { ok: boolean; message: string } | null;
+  warnings?: string[];
+};
 
 const card = "rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6";
 const input = "mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none focus:border-dino-red";
@@ -69,6 +85,12 @@ export default function MercadoPagoIntegrationForm() {
       const res = await fetch("/api/admin/mercadopago", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "check" }) });
       const body = await res.json();
       if (res.ok) setConnection(body.connection);
+      // O teste grava o resultado nas credenciais do painel: recarrega para mostrar o selo do último teste.
+      const fresh = await fetch("/api/admin/mercadopago");
+      if (fresh.ok) {
+        const payload = (await fresh.json()) as Payload;
+        setData((current) => (current ? { ...current, gateway: payload.gateway, credentials: payload.credentials, webhook: payload.webhook } : payload));
+      }
     } finally {
       setChecking(false);
     }
@@ -146,6 +168,9 @@ export default function MercadoPagoIntegrationForm() {
   if (!data || !settings) return <div className={`${card} text-sm text-zinc-400`}>Carregando integração…</div>;
 
   const { credentials: cred, webhook } = data;
+  const real = cred.mode === "live" && cred.environment !== "test";
+  const modeBadge = cred.mode === "simulated" ? <Badge tone="warn">Modo simulado</Badge> : real ? <Badge tone="ok">Produção</Badge> : <Badge tone="info">Ambiente de teste</Badge>;
+  const sourceText = cred.source === "panel" ? "credenciais salvas no painel" : "variáveis de ambiente do servidor";
   const connState = checking && !connection ? "checking" : connection?.state ?? "checking";
   const connBadge =
     connState === "connected" ? <Badge tone="ok">Conectado</Badge>
@@ -155,14 +180,14 @@ export default function MercadoPagoIntegrationForm() {
   const approvalRate = performance.paid + performance.failed > 0 ? performance.paid / (performance.paid + performance.failed) : null;
 
   const checklist: { ok: boolean; label: string; hint: string }[] = [
-    { ok: cred.accessToken.set, label: "Access Token definido", hint: "Variável MP_ACCESS_TOKEN na Vercel." },
-    { ok: cred.publicKey.set, label: "Chave pública definida", hint: "Variável NEXT_PUBLIC_MP_PUBLIC_KEY." },
-    { ok: connection?.state === "connected", label: "Conta verificada na API", hint: "Use “Verificar conexão” acima." },
-    { ok: cred.webhookSecret.set, label: "Segredo do webhook definido", hint: "Variável MP_WEBHOOK_SECRET (chave secreta do painel do Mercado Pago)." },
+    { ok: cred.accessToken.set, label: "Access Token definido", hint: "Em Credenciais, acima (ou variável MP_ACCESS_TOKEN)." },
+    { ok: cred.publicKey.set && connection?.publicKey?.ok !== false, label: "Public Key definida e aceita", hint: "Em Credenciais, acima (ou NEXT_PUBLIC_MP_PUBLIC_KEY)." },
+    { ok: connection?.state === "connected", label: "Conta verificada na API", hint: "Use “Testar conexão”." },
+    { ok: cred.webhookSecret.set, label: "Segredo do webhook definido", hint: "Assinatura secreta do painel do Mercado Pago (ou MP_WEBHOOK_SECRET)." },
     { ok: cred.siteUrl.https, label: "Site com HTTPS", hint: "NEXT_PUBLIC_SITE_URL começando com https://; sem isso o Mercado Pago não avisa os pagamentos." },
     { ok: cred.database, label: "Banco de dados conectado", hint: "DATABASE_URL; sem ele o pedido não é gravado." },
     { ok: Boolean(data.dashboard?.lastReceivedAt), label: "Notificação recebida", hint: "Aparece depois do primeiro pagamento de teste ou real." },
-    { ok: cred.mode === "live", label: "Modo de produção ativo", hint: "MP_MODE=live. Em “simulado”, ninguém é cobrado de verdade." },
+    { ok: real, label: "Ambiente de produção ativo", hint: "Credenciais de produção no painel (ou MP_MODE=live). Em teste ou simulado, ninguém é cobrado de verdade." },
   ];
   const brandGroups: [string, Brand[]][] = [
     ["Cartão de crédito", (connection?.brands ?? []).filter((b) => b.type === "credit_card")],
@@ -178,12 +203,13 @@ export default function MercadoPagoIntegrationForm() {
             <div className="flex flex-wrap items-center gap-3">
               <h2 className="text-lg font-bold text-white">Status da conexão</h2>
               {connBadge}
-              {cred.mode === "live" ? <Badge tone="ok">Produção</Badge> : <Badge tone="warn">Modo simulado</Badge>}
+              {modeBadge}
             </div>
             <p className="mt-1 text-sm text-zinc-500" role="status">
               {connection ? connection.message : "Conferindo a conta no Mercado Pago…"}
               {connection ? ` Última verificação: ${when(connection.checkedAt)}.` : ""}
             </p>
+            <p className="mt-1 text-xs text-zinc-500">O checkout usa agora as {sourceText}{cred.accessToken.set ? ` · ${KIND_LABEL[cred.accessToken.kind]}` : ""}.</p>
           </div>
           <button type="button" onClick={() => void check()} disabled={checking} className="rounded-xl border border-zinc-600 px-4 py-2.5 text-sm font-bold text-white transition hover:border-dino-red disabled:opacity-50">
             {checking ? "Verificando…" : "Verificar conexão"}
@@ -196,32 +222,32 @@ export default function MercadoPagoIntegrationForm() {
             ))}
           </dl>
         )}
+        {connection?.publicKey && (
+          <p className={`mt-4 text-xs font-semibold ${connection.publicKey.ok ? "text-emerald-400" : "text-amber-300"}`}>{connection.publicKey.message}</p>
+        )}
+        {connection?.warnings?.map((w) => (
+          <p key={w} className="mt-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-200">{w}</p>
+        ))}
         {cred.mode === "simulated" && (
-          <p className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-200">O checkout está em <strong>modo simulado</strong> (<code>MP_MODE</code>): cartão aprova e Pix fica pendente, sem cobrança real. Mude para <code>live</code> só depois de testar com a conta de teste do Mercado Pago.</p>
+          <p className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-200">O checkout está em <strong>modo simulado</strong>: cartão aprova e Pix fica pendente, sem cobrança real. Para testar de verdade, salve as credenciais de <strong>teste</strong> abaixo e ative “Usar as credenciais do painel”.</p>
         )}
         {data.dashboard && data.dashboard.pendingAlerts > 0 && (
           <p className="mt-4 rounded-xl border border-red-500/20 bg-red-500/5 p-3 text-xs leading-5 text-red-200">{data.dashboard.pendingAlerts} alerta(s) de pagamento sem leitura (valor divergente, estorno ou pagamento em pedido cancelado). Confira nas notificações do painel.</p>
         )}
       </section>
 
-      <section className={card}>
-        <h2 className="text-lg font-bold text-white">Credenciais do ambiente</h2>
-        <p className="mt-1 text-sm text-zinc-500">As chaves ficam nas variáveis de ambiente da Vercel e nunca são salvas no banco nem exibidas aqui. Pegue-as em Mercado Pago → Suas integrações → Credenciais.</p>
-        <ul className="mt-5 divide-y divide-zinc-800 rounded-xl border border-zinc-800 bg-zinc-950">
-          {[
-            { name: "MP_ACCESS_TOKEN", set: cred.accessToken.set, detail: cred.accessToken.set ? KIND_LABEL[cred.accessToken.kind] : "Chave privada: cria e consulta pagamentos no servidor." },
-            { name: "NEXT_PUBLIC_MP_PUBLIC_KEY", set: cred.publicKey.set, detail: cred.publicKey.set ? `${cred.publicKey.hint} · ${KIND_LABEL[cred.publicKey.kind]}` : "Chave pública: usada no navegador pelo formulário de pagamento." },
-            { name: "MP_WEBHOOK_SECRET", set: cred.webhookSecret.set, detail: "Chave secreta do webhook: valida que a notificação veio mesmo do Mercado Pago." },
-            { name: "NEXT_PUBLIC_SITE_URL", set: cred.siteUrl.https, detail: cred.siteUrl.value ? cred.siteUrl.value : "Endereço público do site, com https://.", off: cred.siteUrl.value ? "Sem HTTPS" : undefined },
-            { name: "MP_MODE", set: cred.mode === "live", detail: cred.mode === "live" ? "live (cobranças reais)" : "simulated (sem cobrança)", on: "Produção", off: "Simulado" },
-          ].map((row: { name: string; set: boolean; detail: string; on?: string; off?: string }) => (
-            <li key={row.name} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-              <div className="min-w-0"><code className="text-sm font-bold text-white">{row.name}</code><p className="mt-0.5 break-words text-xs text-zinc-500">{row.detail}</p></div>
-              <Badge tone={row.set ? "ok" : "warn"}>{row.set ? row.on ?? "Definida" : row.off ?? "Pendente"}</Badge>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <MercadoPagoCredentialsForm
+        gateway={data.gateway}
+        canSeal={data.canSeal}
+        envFallback={data.envFallback}
+        testing={checking}
+        onTest={check}
+        onSaved={(payload) => {
+          const p = payload as Payload;
+          setData((current) => (current ? { ...current, gateway: p.gateway, credentials: p.credentials, webhook: p.webhook } : p));
+          void check();
+        }}
+      />
 
       <section className={card}>
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -236,6 +262,14 @@ export default function MercadoPagoIntegrationForm() {
           <Toggle checked={settings.methods.pix} onChange={(v) => setSettings({ ...settings, methods: { ...settings.methods, pix: v } })} label="Pix" hint="Aprovação na hora, QR Code e copia e cola. Vale 30 minutos." />
           <Toggle checked={settings.methods.credit_card} onChange={(v) => setSettings({ ...settings, methods: { ...settings.methods, credit_card: v } })} label="Cartão de crédito" hint="Todas as bandeiras aceitas pela sua conta, com parcelamento." />
           <Toggle checked={settings.methods.debit_card} onChange={(v) => setSettings({ ...settings, methods: { ...settings.methods, debit_card: v } })} label="Cartão de débito" hint="Sempre à vista. Debita na hora, quando o banco autoriza." />
+        </div>
+
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <Toggle checked={settings.binaryMode} onChange={(v) => setSettings({ ...settings, binaryMode: v })} label="Resposta imediata no cartão (modo binário)" hint="O cartão volta só aprovado ou recusado, sem “em análise”. Aprova um pouco menos; deixe desligado se não tiver motivo." />
+          <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
+            <p className="font-bold text-white">Validade do Pix: {ORDER_PAY_WINDOW_MINUTES} minutos</p>
+            <p className="mt-0.5 text-xs text-zinc-500">Acompanha a reserva de estoque do pedido ({ORDER_PAY_WINDOW_MINUTES} min), que também é o mínimo que o Mercado Pago aceita. Prazo maior exige reservar o estoque por mais tempo.</p>
+          </div>
         </div>
 
         <div className="mt-5 grid gap-4 md:grid-cols-2">
@@ -294,14 +328,14 @@ export default function MercadoPagoIntegrationForm() {
           </label>
           <div className="grid gap-4 md:grid-cols-3">
             <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3"><p className="text-xs text-zinc-500">Evento a assinar</p><p className="mt-1 font-mono text-sm font-bold text-white">Pagamentos ({webhook.topic})</p></div>
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3"><p className="text-xs text-zinc-500">Chave secreta (<code>MP_WEBHOOK_SECRET</code>)</p><p className="mt-1"><Badge tone={webhook.secretSet ? "ok" : "warn"}>{webhook.secretSet ? "Definida" : "Pendente"}</Badge></p></div>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3"><p className="text-xs text-zinc-500">Segredo do webhook</p><p className="mt-1"><Badge tone={webhook.secretSet ? "ok" : "warn"}>{webhook.secretSet ? "Definida" : "Pendente"}</Badge></p></div>
             <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3"><p className="text-xs text-zinc-500">Última notificação recebida</p><p className="mt-1 text-sm font-bold text-white">{when(data.dashboard?.lastReceivedAt ?? null)}</p></div>
           </div>
-          {!webhook.public && <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-200">Este endereço não é público (precisa começar com <code>https://</code>). Defina <code>NEXT_PUBLIC_SITE_URL</code> com o domínio da loja para o Mercado Pago conseguir chamar.</p>}
+          {!webhook.public && <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-200">Este endereço não é público (precisa começar com <code>https://</code>). Defina <code>NEXT_PUBLIC_SITE_URL</code> com o domínio da loja para o Mercado Pago conseguir chamar. No ambiente de teste local, o pedido atualiza quando o cliente reabre a tela de confirmação.</p>}
           <ol className="list-decimal space-y-1 rounded-xl border border-blue-500/20 bg-blue-500/5 p-4 pl-8 text-xs leading-5 text-blue-200">
             <li>No painel do Mercado Pago, abra Suas integrações → sua aplicação → Webhooks → Configurar notificações.</li>
             <li>Cole a URL acima (modo de produção e, se for testar, também o de teste) e marque o evento <strong>Pagamentos</strong>.</li>
-            <li>Copie a <strong>chave secreta</strong> mostrada ali para a variável <code>MP_WEBHOOK_SECRET</code> na Vercel e faça um novo deploy.</li>
+            <li>Copie a <strong>assinatura secreta</strong> mostrada ali para o campo “Segredo do webhook” em Credenciais, acima, e salve (vale na hora, sem deploy).</li>
           </ol>
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" onClick={runWebhookTest} disabled={testing} className="rounded-xl border border-zinc-600 px-4 py-2.5 text-sm font-bold text-white transition hover:border-dino-red disabled:opacity-50">{testing ? "Testando…" : "Testar assinatura do webhook"}</button>
