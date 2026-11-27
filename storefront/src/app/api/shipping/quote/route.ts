@@ -1,3 +1,4 @@
+import { clientIp, rateLimit } from "@/lib/server/rate-limit";
 import { handle, json, readJson } from "@/lib/server/api";
 import { CheckoutError, parseItems, quote } from "@/lib/server/checkout";
 import { quoteShipping } from "@/lib/server/shipping-quote";
@@ -14,6 +15,8 @@ export const dynamic = "force-dynamic";
  */
 export function POST(req: Request) {
   return handle(async () => {
+    const limited = await rateLimit("shippingQuote", [clientIp(req)], "Muitas cotações seguidas. Aguarde um instante.");
+    if (limited) return limited;
     const body = await readJson(req);
     const cep = onlyDigits(typeof body.cep === "string" ? body.cep : "");
     if (!isValidCep(cep)) throw new CheckoutError("Digite um CEP com 8 números.");

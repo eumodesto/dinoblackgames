@@ -1,3 +1,4 @@
+import { clientIp, rateLimit } from "@/lib/server/rate-limit";
 import { handle, json, readJson } from "@/lib/server/api";
 import { getSql } from "@/lib/server/sql";
 import { authRequest, saveSession } from "@/lib/server/supabase-auth";
@@ -13,6 +14,8 @@ async function saveProfile(userId: string, name: string, phone: string, email: s
 
 export async function POST(req: Request) {
   return handle(async () => {
+    const limited = await rateLimit("signup", [clientIp(req)], "Muitos cadastros seguidos deste endereço. Aguarde e tente de novo.");
+    if (limited) return limited;
     const body = await readJson(req);
     const email = String(body.email ?? "").trim().toLowerCase();
     const password = String(body.password ?? "");

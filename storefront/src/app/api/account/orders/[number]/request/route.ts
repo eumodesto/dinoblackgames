@@ -1,3 +1,4 @@
+import { rateLimit } from "@/lib/server/rate-limit";
 import { handle, json, readJson } from "@/lib/server/api";
 import { CheckoutError, cancelPendingOrder } from "@/lib/server/checkout";
 import { getCustomer, getMyOrder } from "@/lib/server/customer-area";
@@ -17,6 +18,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ number:
   return handle(async () => {
     const customer = await getCustomer();
     if (!customer) return json({ error: "Entre na sua conta para continuar." }, 401);
+    const limited = await rateLimit("accountRequest", [customer.id], "Muitas solicitações seguidas. Fale com a loja pelo WhatsApp.");
+    if (limited) return limited;
     const { number } = await params;
     const order = await getMyOrder(customer, decodeURIComponent(number));
     if (!order) throw new CheckoutError("Pedido não encontrado.", 404);

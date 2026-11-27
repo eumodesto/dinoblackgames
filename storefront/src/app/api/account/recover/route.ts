@@ -1,3 +1,4 @@
+import { clientIp, rateLimit } from "@/lib/server/rate-limit";
 import { handle, json, readJson } from "@/lib/server/api";
 import { authRequest } from "@/lib/server/supabase-auth";
 import { resendAuthReady, sendPasswordReset } from "@/lib/server/auth-emails";
@@ -8,6 +9,8 @@ export async function POST(req: Request) {
     const body = await readJson(req);
     const email = String(body.email ?? "").trim().toLowerCase();
     if (!email) return json({ error: "Informe um e-mail válido." }, 400);
+    const limited = (await rateLimit("recover", [clientIp(req)])) ?? (await rateLimit("recoverEmail", [email], "Já enviamos alguns links para este e-mail. Confira a caixa de entrada e o spam antes de pedir outro."));
+    if (limited) return limited;
     const redirectTo = `${env.siteUrl || "http://localhost:3110"}/minhaconta?aba=recuperar`;
     // Pelo Resend, com o visual da loja; se não der, o Supabase envia o e-mail padrão dele.
     const viaResend = (await resendAuthReady("password_reset")) ? await sendPasswordReset(email, redirectTo).catch(() => "fallback" as const) : "fallback";

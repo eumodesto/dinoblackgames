@@ -1,3 +1,4 @@
+import { rateLimit } from "@/lib/server/rate-limit";
 import { handle, json, readJson } from "@/lib/server/api";
 import { getCustomer } from "@/lib/server/customer-area";
 import { CustomerError, updateCustomer } from "@/lib/server/customers";
@@ -15,6 +16,8 @@ export async function PATCH(req: Request) {
   return handle(async () => {
     const customer = await getCustomer();
     if (!customer) return json({ error: "Entre na sua conta para continuar." }, 401);
+    const limited = await rateLimit("accountUpdate", [customer.id]);
+    if (limited) return limited;
     const body = await readJson(req);
     try {
       await updateCustomer(customer.id, { name: String(body.name ?? ""), phone: typeof body.phone === "string" ? body.phone : null }, `cliente:${customer.id}`);

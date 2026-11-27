@@ -1,3 +1,4 @@
+import { clientIp, rateLimit } from "@/lib/server/rate-limit";
 import { handle, json, readJson } from "@/lib/server/api";
 import { parseItems, parsePaymentMethod, quote } from "@/lib/server/checkout";
 
@@ -6,6 +7,8 @@ export const dynamic = "force-dynamic";
 
 export function POST(req: Request) {
   return handle(async () => {
+    const limited = await rateLimit("quote", [clientIp(req)]);
+    if (limited) return limited;
     const body = await readJson(req);
     const items = parseItems(body.items);
     const cep = typeof body.cep === "string" ? body.cep : null;

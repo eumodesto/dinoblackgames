@@ -23,6 +23,28 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  // Cabeçalhos de segurança em todas as respostas. A CSP aqui só trava o que não quebra scripts de terceiros
+  // (Mercado Pago, Google, Meta, Clarity): objetos/plugins, troca da base dos links e o site dentro de frame
+  // de outro domínio (clickjacking). A prévia de produto do painel abre em frame do próprio site: segue liberada.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), browsing-topics=()" },
+          {
+            key: "Content-Security-Policy",
+            // upgrade-insecure-requests só em produção: no localhost (http) quebraria os arquivos do próprio servidor.
+            value: `base-uri 'self'; object-src 'none'; frame-ancestors 'self'${process.env.NODE_ENV === "production" ? "; upgrade-insecure-requests" : ""}`,
+          },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;
