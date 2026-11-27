@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CustomersFilters } from "@/components/admin/CustomersFilters";
+import { UsersSectionTabs } from "@/components/admin/UsersSectionTabs";
 import { listCustomers } from "@/lib/server/customers";
 import { ago, brl, initials } from "@/lib/admin-format";
 
@@ -28,6 +29,7 @@ export default async function AdminCustomersPage({ searchParams }: { searchParam
 
   return (
     <div className="space-y-6">
+      <UsersSectionTabs current="/admin/clientes" />
       <div>
         <h1 className="font-display text-3xl font-black text-white">Clientes</h1>
         <p className="mt-1 text-sm text-zinc-500">{total} {total === 1 ? "conta" : "contas"} · compras contam pedidos pagos, inclusive os feitos sem login com o mesmo e-mail</p>

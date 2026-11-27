@@ -4,24 +4,36 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Box, ChevronRight, Images, LayoutDashboard, LogOut, Moon, Search, Settings, ShoppingBag, Store, Sun, Tag, Ticket, UserRound, Users, UsersRound, X } from "lucide-react";
+import { Box, ChevronRight, Images, LayoutDashboard, LogOut, Moon, Search, Settings, ShoppingBag, Store, Sun, Tag, Ticket, UserRound, Users, X, type LucideIcon } from "lucide-react";
 import "@fontsource-variable/manrope";
 import "@/app/admin/admin-glass.css";
 import { GROUPS } from "./AdminSidebar";
 import { canAccess, type Access } from "@/lib/admin-permissions";
 
 // Atalhos principais do dock. O menu completo (todas as seções) abre pela busca da barra superior.
-const DOCK = [
+// Item com `children` é um grupo: o ícone leva ao primeiro subitem permitido e, na barra lateral, abre o submenu.
+type DockItem = { href: string; label: string; short: string; icon: LucideIcon; children?: { href: string; label: string }[] };
+const DOCK: DockItem[] = [
   { href: "/admin", label: "Dashboard", short: "Início", icon: LayoutDashboard },
   { href: "/admin/pedidos", label: "Pedidos", short: "Pedidos", icon: ShoppingBag },
-  { href: "/admin/clientes", label: "Clientes", short: "Clientes", icon: UsersRound },
   { href: "/admin/produtos", label: "Produtos", short: "Produtos", icon: Box },
   { href: "/admin/categorias", label: "Categorias", short: "Categ.", icon: Tag },
   { href: "/admin/galeria", label: "Galeria", short: "Galeria", icon: Images },
   { href: "/admin/cupons", label: "Cupons", short: "Cupons", icon: Ticket },
-  { href: "/admin/usuarios", label: "Usuários", short: "Usuários", icon: Users },
+  { href: "/admin/usuarios", label: "Usuários", short: "Usuários", icon: Users, children: [{ href: "/admin/usuarios", label: "Equipe do painel" }, { href: "/admin/clientes", label: "Clientes" }] },
   { href: "/admin/configuracoes", label: "Configurações", short: "Config.", icon: Settings },
-] as const;
+];
+
+/** Subitens que o perfil pode abrir; destino do ícone; se algum está aberto. Sem permissão em nada, o item some. */
+function dockEntries(access: Access, pathname: string) {
+  return DOCK.flatMap((item) => {
+    const children = (item.children ?? []).filter((c) => canAccess(access, c.href));
+    if (item.children ? children.length === 0 : !canAccess(access, item.href)) return [];
+    const href = item.children ? children[0].href : item.href;
+    const active = item.children ? children.some((c) => isActive(pathname, c.href)) : isActive(pathname, item.href);
+    return [{ ...item, href, active, children }];
+  });
+}
 
 const STORAGE_KEY = "dino-admin-theme";
 
@@ -33,8 +45,20 @@ function isActive(pathname: string, href: string) {
 function SideDock({ pathname, access }: { pathname: string; access: Access }) {
   return (
     <nav className="gd-dock gd-dock-side" aria-label="Atalhos do admin">
-      {DOCK.filter((item) => canAccess(access, item.href)).map(({ href, label, icon: Icon }) => (
-        <Link key={href} href={href} aria-label={label} aria-current={isActive(pathname, href) ? "page" : undefined}>
+      {dockEntries(access, pathname).map(({ href, label, icon: Icon, active, children }) => children.length > 1 ? (
+        <div key={label} className="gd-dock-group">
+          <Link href={href} aria-label={label} aria-current={active ? "page" : undefined} aria-haspopup="true">
+            <Icon aria-hidden="true" />
+          </Link>
+          <div className="gd-dock-sub" role="group" aria-label={label}>
+            <span className="gd-dock-sub-title" aria-hidden="true">{label}</span>
+            {children.map((c) => (
+              <Link key={c.href} href={c.href} aria-current={isActive(pathname, c.href) ? "page" : undefined}>{c.label}</Link>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <Link key={href} href={href} aria-label={label} aria-current={active ? "page" : undefined}>
           <Icon aria-hidden="true" />
           <span className="gd-dock-tip" aria-hidden="true">{label}</span>
         </Link>
@@ -97,8 +121,8 @@ function Dock({ pathname, access }: { pathname: string; access: Access }) {
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}
       // Depois de arrastar, o clique que o navegador gera ao soltar não deve abrir um link.
       onClickCapture={(event) => { if (drag.current.moved) { event.preventDefault(); event.stopPropagation(); drag.current.moved = false; } }}>
-      {DOCK.filter((item) => canAccess(access, item.href)).map(({ href, label, short, icon: Icon }) => (
-        <Link key={href} href={href} aria-label={label} draggable={false} aria-current={isActive(pathname, href) ? "page" : undefined}>
+      {dockEntries(access, pathname).map(({ href, label, short, icon: Icon, active }) => (
+        <Link key={label} href={href} aria-label={label} draggable={false} aria-current={active ? "page" : undefined}>
           <Icon aria-hidden="true" />
           <span className="gd-dock-text" aria-hidden="true">{label}</span>
           <span className="gd-dock-short" aria-hidden="true">{short}</span>
@@ -228,7 +252,7 @@ export function AdminShell({ children, access, me }: { children: ReactNode; acce
     try { localStorage.setItem(STORAGE_KEY, next); } catch { /* ignora */ }
   }
 
-  const current = [...DOCK].reverse().find((item) => isActive(pathname, item.href));
+  const current = DOCK.flatMap((item) => item.children ?? [item]).reverse().find((item) => isActive(pathname, item.href));
   const themeLabel = theme === "light" ? "Usar tema escuro" : "Usar tema claro";
 
   return (

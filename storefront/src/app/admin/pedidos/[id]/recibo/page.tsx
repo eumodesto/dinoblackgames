@@ -29,11 +29,12 @@ export default async function OrderReceiptPage({ params }: { params: Promise<{ i
   return (
     <div className="rcpt-wrap">
       <style>{`
-        .rcpt-wrap { max-width: 820px; }
+        .rcpt-wrap { width: 100%; max-width: 820px; margin: 0 auto; }
         .rcpt-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-bottom:16px; }
         .rcpt { background:#fff; color:#18181b; border-radius:16px; padding:40px; font-size:13px; line-height:1.5; box-shadow:0 10px 40px rgba(0,0,0,.25); }
-        .rcpt h1 { font-size:22px; font-weight:900; margin:0; color:#09090b; }
-        .rcpt h2 { font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#71717a; margin:0 0 6px; }
+        .rcpt h1 { font-size:22px; font-weight:900; margin:0; color:#09090b !important; line-height:1.2; }
+        .rcpt h2 { font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#71717a !important; margin:0 0 6px; }
+        .rcpt p, .rcpt td, .rcpt strong { color:inherit; }
         .rcpt-head { display:flex; justify-content:space-between; gap:24px; align-items:flex-start; padding-bottom:20px; border-bottom:2px solid #09090b; }
         .rcpt-logo { background:#09090b; border-radius:10px; padding:8px 12px; display:inline-block; }
         .rcpt-logo img { height:34px; width:auto; display:block; }
@@ -47,12 +48,28 @@ export default async function OrderReceiptPage({ params }: { params: Promise<{ i
         .rcpt-totals div { display:flex; justify-content:space-between; padding:3px 0; }
         .rcpt-total { border-top:2px solid #09090b; margin-top:6px; padding-top:8px !important; font-size:16px; font-weight:900; }
         .rcpt-stamp { display:inline-block; border:2px solid ${paid ? "#059669" : "#d97706"}; color:${paid ? "#059669" : "#d97706"}; border-radius:8px; padding:2px 10px; font-weight:900; font-size:12px; letter-spacing:.06em; text-transform:uppercase; margin-top:8px; }
+        .rcpt-head-meta { text-align:right; }
+        .rcpt-table { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+        .rcpt-bottom { display:flex; gap:24px; align-items:flex-start; flex-wrap:wrap; }
         .rcpt-foot { margin-top:28px; padding-top:14px; border-top:1px solid #e4e4e7; color:#71717a; font-size:11px; }
+        @media (max-width: 640px) {
+          .rcpt { padding:20px; border-radius:12px; font-size:12.5px; }
+          .rcpt h1 { font-size:18px; }
+          .rcpt-head { flex-direction:column; gap:14px; }
+          .rcpt-head-meta { text-align:left; }
+          .rcpt-grid { grid-template-columns:1fr; gap:16px; }
+          .rcpt table { min-width:460px; }
+          .rcpt-totals { width:100%; }
+          .rcpt-bar { flex-direction:column-reverse; align-items:stretch; }
+          .rcpt-bar button { width:100%; }
+        }
         @media print {
           @page { size: A4; margin: 12mm; }
           body * { visibility: hidden !important; }
           .rcpt, .rcpt * { visibility: visible !important; }
           .rcpt { position: absolute; left: 0; top: 0; width: 100%; box-shadow: none; border-radius: 0; padding: 0; }
+          .rcpt-table { overflow: visible; }
+          .rcpt table { min-width: 0; }
           .rcpt-logo { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         }
       `}</style>
@@ -68,7 +85,7 @@ export default async function OrderReceiptPage({ params }: { params: Promise<{ i
             <span className="rcpt-logo"><img src="/brand/logo.png" alt="DinoBlack Games" /></span>
             <p className="rcpt-muted" style={{ marginTop: 8 }}>DinoBlack Games e Informática</p>
           </div>
-          <div style={{ textAlign: "right" }}>
+          <div className="rcpt-head-meta">
             <h1>{paid ? "Recibo de compra" : "Confirmação do pedido"}</h1>
             <p style={{ fontSize: 15, fontWeight: 800, margin: "4px 0 0" }}>Pedido #{String(o.number)}</p>
             <p className="rcpt-muted">Feito em {when(String(o.placed_at))}</p>
@@ -93,6 +110,7 @@ export default async function OrderReceiptPage({ params }: { params: Promise<{ i
           </div>
         </section>
 
+        <div className="rcpt-table">
         <table>
           <thead><tr><th>Produto</th><th className="num">Qtd.</th><th className="num">Unitário</th><th className="num">Total</th></tr></thead>
           <tbody>
@@ -116,8 +134,9 @@ export default async function OrderReceiptPage({ params }: { params: Promise<{ i
             })}
           </tbody>
         </table>
+        </div>
 
-        <div style={{ display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap" }}>
+        <div className="rcpt-bottom">
           <div style={{ marginTop: 16, flex: 1, minWidth: 220 }}>
             <h2>Pagamento</h2>
             <p style={{ margin: 0 }}>{pay ? `${paymentLabel(pay.method, pay.method_id)}${Number(pay.installments) > 1 ? ` em ${String(pay.installments)}x` : " à vista"}` : paymentLabel(o.payment_method, null)}</p>

@@ -170,6 +170,23 @@
 }
 .gd-dock-side a:is(:hover, :focus-visible) .gd-dock-tip { display: inline; }
 
+/* Grupo no dock lateral: passar o mouse (ou focar pelo teclado) abre os subitens ao lado. */
+.gd-dock-group { position: relative; display: flex; }
+.gd-dock-sub {
+  display: none; position: absolute; left: 100%; top: 50%; translate: 0 -50%; z-index: 4;
+  padding-left: 9px; /* ponte invisível: o mouse vai do ícone ao submenu sem fechar */
+}
+.gd-dock-sub::before {
+  content: ""; position: absolute; inset: 0 0 0 9px; z-index: -1;
+  background: var(--gd-surface); border: 1px solid var(--gd-rim); border-radius: 14px; box-shadow: 0 8px 22px rgb(var(--gd-dark-shadow) / 22%);
+}
+.gd-dock-group:is(:hover, :focus-within) .gd-dock-sub { display: flex; flex-direction: column; gap: 2px; }
+.gd-dock-sub > * { margin-inline: 5px; }
+.gd-dock-sub-title { padding: 9px 10px 3px; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--gd-muted, #8a8f98); white-space: nowrap; }
+.gd-dock .gd-dock-sub a { justify-content: flex-start; min-block-size: 36px; padding: 0 12px; border-radius: 10px; font-size: 12px; }
+.gd-dock .gd-dock-sub a:last-child { margin-bottom: 5px; }
+.gd-dock .gd-dock-sub a[aria-current="page"] { color: #da2230; }
+
 /* Ações da página atual no fim da barra lateral (ex.: prévia do produto). */
 .gd-dock-slot { display: flex; flex-direction: column; align-items: center; margin-top: 3px; padding-top: 6px; border-top: 1px solid var(--gd-rim); }
 .gd-dock-slot:empty { display: none; }
