@@ -38,6 +38,8 @@ function SideDock({ pathname, access }: { pathname: string; access: Access }) {
           <span className="gd-dock-tip" aria-hidden="true">{label}</span>
         </Link>
       ))}
+      {/* Espaço para ações da página atual (ex.: "Ver prévia" na edição de produto), preenchido por portal. */}
+      <div id="admin-dock-slot" className="gd-dock-slot" />
     </nav>
   );
 }

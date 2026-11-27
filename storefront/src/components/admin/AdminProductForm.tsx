@@ -6,7 +6,9 @@ import { AdminSelect } from "./AdminSelect";
 import { MediaPicker } from "./MediaPicker";
 import { RichTextEditor } from "./RichTextEditor";
 import { ProductHighlightsSection, defaultUsage, emptyHighlight, emptyHighlights, isoToLocalInput, localInputToIso, type HighlightUsage, type HighlightsState } from "./ProductHighlightsSection";
-import { normalizeTags, optionCode, parseVideoUrl, specsToText } from "@/lib/catalog-normalize";
+import { normalizeTags, optionCode, parseSpecsText, parseVideoUrl, specsToText } from "@/lib/catalog-normalize";
+import type { ProductDetail } from "@/lib/server/catalog";
+import { ProductPreview } from "./ProductPreview";
 import { emptyPresets, isDisplay, presetByCode, presetByName, type OptionValueDef, type SavedPresets } from "@/lib/variant-options";
 import { VariantOptionEditor } from "./VariantOptionEditor";
 import { VariantMatrix } from "./VariantMatrix";
@@ -51,6 +53,9 @@ export function AdminProductForm({ productId }: { productId?: string }) {
   const [inBoxText, setInBoxText] = useState("");
   const [specsText, setSpecsText] = useState("");
   const [faq, setFaq] = useState<{ q: string; a: string }[]>([]);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  // Dados salvos que o formulário não edita (endereço, destaques do produto, vendidos, nota): só para a prévia.
+  const [saved, setSaved] = useState<{ slug: string; highlights: ProductDetail["highlights"]; soldCount: number; rating: number | null } | null>(null);
 
   useEffect(() => {
     fetch("/api/admin/products").then((r) => r.json()).then((data) => { setMeta({ categories: data.categories ?? [], locations: data.locations ?? [], tags: data.tags ?? [] }); setExtras(Boolean(data.variantExtras)); setTyped(Boolean(data.optionTypes)); if (!productId && data.highlightUsage) setUsage(data.highlightUsage); }).catch(() => setMessage("Não foi possível carregar categorias."));
@@ -58,6 +63,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
     if (!productId) return;
     fetch(`/api/admin/products/${productId}`).then((r) => r.json()).then((data) => {
       const p = data.product;
+      setSaved({ slug: p.slug ?? "", highlights: Array.isArray(p.highlights) ? p.highlights : [], soldCount: Number(p.sold_count ?? 0), rating: p.rating != null ? Number(p.rating) : null });
       const facets = Object.fromEntries((data.facets ?? []).map((f: { key: string; value: string }) => [f.key, f.value]));
       const first = data.variants?.[0] ?? {};
       setType(facets.product_type ?? "console");
@@ -109,6 +115,29 @@ export function AdminProductForm({ productId }: { productId?: string }) {
     if (!response.ok) return setMessage(data.error ?? "Falha no envio das imagens.");
     setMedia((current) => [...current, ...data.files]);
   }
+  // Arrastar para reordenar: a capa (1ª) fica fixa; as demais trocam de lugar entre si. Troca de capa só pelo botão "Capa".
+  const galleryRef = useRef<HTMLUListElement>(null);
+  const [imgDrag, setImgDrag] = useState<number | null>(null);
+  const imgDragProps = (i: number) => i === 0 ? { "data-midx": i } : {
+    "data-midx": i,
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("input, button:not([data-mgrip])")) return;
+      if (e.pointerType !== "mouse" && !t.closest("[data-mgrip]")) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setImgDrag(i);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      if (imgDrag === null) return;
+      const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-midx]");
+      if (!el || !galleryRef.current?.contains(el)) return;
+      const to = Number(el.dataset.midx);
+      if (to >= 1 && to !== imgDrag) { move(imgDrag, to); setImgDrag(to); }
+    },
+    onPointerUp: () => setImgDrag(null),
+    onPointerCancel: () => setImgDrag(null),
+  };
   const move = (from: number, to: number) => setMedia((current) => { if (to < 0 || to >= current.length) return current; const next = [...current]; const [item] = next.splice(from, 1); next.splice(to, 0, item); return next; });
   function addUrl() {
     const url = urlDraft.trim();
@@ -167,6 +196,51 @@ export function AdminProductForm({ productId }: { productId?: string }) {
     if (data?.presets) setPresets(data.presets);
   }
 
+  // Prévia: o produto montado com o que está no formulário agora (só calcula com o modal aberto).
+  const previewProduct = useMemo<ProductDetail | null>(() => {
+    if (!previewOpen) return null;
+    const num = (v?: string) => { const n = Number(String(v ?? "").replace(",", ".")); return Number.isFinite(n) ? n : 0; };
+    const rows = variants.map((v) => {
+      const price = num(v.price), compare = num(v.compareAt), cash = num(v.cashPrice);
+      return {
+        options: v.options, price, compareAt: compare > price ? compare : null, available: Math.max(0, Math.trunc(num(v.stock))),
+        cashPrice: extras && cash > 0 && cash < price ? cash : null, image: extras && v.imageUrl ? v.imageUrl : null, maxInstallments: num(v.maxInstallments) || 10,
+      };
+    });
+    const available = rows.reduce((sum, r) => sum + r.available, 0);
+    const priced = rows.filter((r) => r.price > 0).sort((a, b) => a.price - b.price);
+    const base = priced.find((r) => r.available > 0) ?? priced[0];
+    const price = base?.price ?? 0;
+    const compareAt = base?.compareAt ?? null;
+    const usable = options.filter((o) => o.name.trim() && o.values.length);
+    return {
+      id: productId ?? "previa", slug: saved?.slug || "previa", sku: form.sku ?? "", name: form.name?.trim() || "Nome do produto",
+      brand: form.brand ?? "", condition: form.condition ?? "novo", categorySlug: "", categoryName: meta.categories.find((c) => c.id === form.categoryId)?.name ?? "",
+      tagline: form.tagline ?? "", description: form.description?.trim() ? form.description : null, badge: form.badge?.trim() || null,
+      price, compareAt, discount: compareAt ? Math.round((1 - price / compareAt) * 100) : null, available, inStock: available > 0,
+      soldCount: saved?.soldCount ?? 0, rating: saved?.rating ?? null,
+      warrantyMonths: num(form.warrantyMonths) || 12, warrantyText: form.warrantyText?.trim() || null,
+      maxInstallments: Math.max(1, ...rows.map((r) => r.maxInstallments)),
+      gallery: media.map((m) => ({ src: m.url, alt: m.alt || form.name || "" })),
+      options: usable.map((o) => {
+        const code = o.code || optionCode(o.name);
+        const addon = typed && o.display === "multiselect";
+        return {
+          id: code, name: o.name.trim(), display: typed ? o.display : "buttons",
+          values: o.values.map((v) => ({
+            label: v.label, swatch: v.swatch ?? null, price: addon ? v.price ?? 0 : 0,
+            available: addon ? available > 0 : rows.some((r) => r.options[code] === v.label && r.available > 0),
+          })),
+        };
+      }),
+      highlights: saved?.highlights ?? [],
+      specs: parseSpecsText(specsText), inBox: inBoxText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean),
+      faq: faq.filter((f) => f.q.trim() && f.a.trim()),
+      unit: null, facets: {}, videoUrl: form.videoUrl?.trim() || null,
+      variants: rows.map((r) => ({ options: r.options, price: r.price, compareAt: r.compareAt, available: r.available, cashPrice: r.cashPrice, image: r.image })),
+    };
+  }, [previewOpen, variants, options, form, media, specsText, inBoxText, faq, meta.categories, saved, extras, typed, productId]);
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setMessage("");
     const usableOptions = options.filter((o) => o.name.trim() && o.values.length).map(({ code, name, values, display }) => ({
@@ -195,6 +269,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
   const cell = "h-10 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 text-sm text-white outline-none focus:border-dino-red";
 
   return <form onSubmit={submit} className="space-y-6">
+    <ProductPreview open={previewOpen} onOpenChange={setPreviewOpen} product={previewProduct} />
     <div className={`${card} md:grid-cols-2`}>
       {field("name", "Nome comercial *", { placeholder: "Ex.: PlayStation 5 Slim 1TB" })}
       {field("sku", "ID DinoBlack (SKU)", { placeholder: "Gerado automaticamente: DB-JGO-00001", readOnly: Boolean(productId) })}
@@ -207,19 +282,25 @@ export function AdminProductForm({ productId }: { productId?: string }) {
     </div>
 
     <div className={card}>
-      <div><h2 className="font-bold text-white">Imagens</h2><p className="mt-1 text-xs text-zinc-500">A primeira é a capa. As imagens são reduzidas e convertidas para WebP automaticamente, com nome otimizado para buscas.</p></div>
-      {media.length > 0 && <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
-        {media.map((m, i) => <li key={`${m.url}-${i}`} className="min-w-0 rounded-xl border border-zinc-800 bg-zinc-950 p-2">
+      <div><h2 className="font-bold text-white">Imagens</h2><p className="mt-1 text-xs text-zinc-500">A primeira é a capa e fica fixa; arraste as demais para definir a ordem (ou use “Capa” para trocar a capa). As imagens são reduzidas e convertidas para WebP automaticamente, com nome otimizado para buscas.</p></div>
+      {media.length > 0 && <ul ref={galleryRef} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+        {media.map((m, i) => <li key={`${m.url}-${i}`} {...imgDragProps(i)} className={`min-w-0 rounded-xl border bg-zinc-950 p-2 transition ${i === 0 ? "border-dino-red/50" : "cursor-grab select-none border-zinc-800 active:cursor-grabbing"} ${imgDrag === i ? "scale-[0.97] !border-dino-red opacity-70" : ""}`}>
           <div className="relative aspect-square overflow-hidden rounded-lg bg-zinc-900">
             {/* eslint-disable-next-line @next/next/no-img-element -- pré-visualização no admin */}
-            <img src={m.url} alt={m.alt} className="h-full w-full object-contain" />
+            <img src={m.url} alt={m.alt} draggable={false} className="pointer-events-none h-full w-full object-contain" />
             {i === 0 && <span className="absolute left-1.5 top-1.5 rounded-full bg-dino-red px-2 py-0.5 text-[10px] font-black text-white">CAPA</span>}
+            {i > 0 && (
+              <button type="button" data-mgrip aria-label={`Arrastar imagem ${i + 1} para mudar a ordem`} title="Arraste para mudar a ordem"
+                className="absolute right-1.5 top-1.5 grid h-7 w-7 cursor-grab touch-none place-items-center rounded-full bg-black/60 text-white/90 backdrop-blur active:cursor-grabbing">
+                <svg aria-hidden viewBox="0 0 10 16" className="h-3.5 w-2.5" fill="currentColor"><circle cx="3" cy="3" r="1.3" /><circle cx="7" cy="3" r="1.3" /><circle cx="3" cy="8" r="1.3" /><circle cx="7" cy="8" r="1.3" /><circle cx="3" cy="13" r="1.3" /><circle cx="7" cy="13" r="1.3" /></svg>
+              </button>
+            )}
           </div>
           <input aria-label={`Texto alternativo da imagem ${i + 1}`} className={`${cell} mt-2 text-xs`} value={m.alt} placeholder="Texto alternativo" onChange={(e) => setMedia((c) => c.map((x, j) => (j === i ? { ...x, alt: e.target.value } : x)))} />
           <div className="mt-2 grid grid-cols-[1fr_1.6fr_1fr_1fr] gap-1">
-            <button type="button" className={`${ghost} !px-0`} disabled={i === 0} onClick={() => move(i, i - 1)} aria-label="Mover para antes">◀</button>
+            <button type="button" className={`${ghost} !px-0`} disabled={i <= 1} onClick={() => move(i, i - 1)} aria-label="Mover para antes">◀</button>
             <button type="button" className={`${ghost} !px-1`} disabled={i === 0} onClick={() => move(i, 0)}>Capa</button>
-            <button type="button" className={`${ghost} !px-0`} disabled={i === media.length - 1} onClick={() => move(i, i + 1)} aria-label="Mover para depois">▶</button>
+            <button type="button" className={`${ghost} !px-0`} disabled={i === 0 || i === media.length - 1} onClick={() => move(i, i + 1)} aria-label="Mover para depois">▶</button>
             <button type="button" className={`${ghost} !px-0 hover:!border-red-500 hover:!text-red-400`} onClick={() => setMedia((c) => c.filter((_, j) => j !== i))} aria-label="Remover imagem">✕</button>
           </div>
         </li>)}

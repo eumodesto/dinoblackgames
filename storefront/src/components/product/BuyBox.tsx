@@ -84,7 +84,8 @@ const svgProps = {
   "aria-hidden": true,
 };
 
-export function BuyBox({ product }: { product: BuyBoxProduct }) {
+/** `preview`: prévia do painel; o botão de compra só mostra o "adicionado", sem mexer no carrinho. */
+export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; preview?: boolean }) {
   const { addItem } = useCart();
   const isUnique = product.condition === "seminovo" || product.condition === "raridade";
 
@@ -183,6 +184,7 @@ export function BuyBox({ product }: { product: BuyBoxProduct }) {
 
   function handleAdd() {
     if (soldOut) return;
+    if (preview) { setAdded(true); return; }
     const cartProduct: ProductCard = {
       id: product.id,
       slug: product.slug,
