@@ -18,7 +18,7 @@ import { env, mpMode } from "./env";
 import { sendMetaPurchase } from "./meta-capi";
 import { getMpSettings } from "./mp-settings";
 import { MpError, mpCreatePayment, mpGetPayment, toSyncPayload, type MpPayment } from "./mp";
-import { findQuotedShipping, quoteShippingOptions } from "./shipping-quote";
+import { findQuotedShipping, quoteShipping } from "./shipping-quote";
 import { getSql } from "./sql";
 import { currentProductSlugs } from "./catalog";
 import { notifyLater } from "./notify";
@@ -119,8 +119,8 @@ export async function quote(rawItems: CartItemInput[], cep: string | null, coupo
   );
   const r = row.quote_result;
   const lines = (r.lines ?? []) as QuoteLineServer[];
-  const shipping = cep
-    ? await quoteShippingOptions(
+  const shipped = cep
+    ? await quoteShipping(
         cep,
         lines
           .filter((l) => l.ok)
@@ -131,8 +131,8 @@ export async function quote(rawItems: CartItemInput[], cep: string | null, coupo
             weightGrams: l.weightGrams,
           })),
       )
-    : [];
-  return { ...r, lines, shipping };
+    : null;
+  return { ...r, lines, shipping: shipped?.options ?? [], shippingNotice: shipped?.notice ?? null };
 }
 
 // ---------------------------------------------------------------------------- pedido

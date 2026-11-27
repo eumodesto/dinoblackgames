@@ -34,6 +34,19 @@ type Variant = {
   cashPrice?: number | null; imageUrl?: string;
 };
 
+type Dims = { weightGrams: number | null; widthMm: number | null; heightMm: number | null; lengthMm: number | null };
+
+/** Medidas próprias da variação (para frete); campo vazio usa a medida do produto. */
+function variantDims(v: Record<string, unknown>, shared: Dims, index: number): Dims {
+  const n = index + 1;
+  return {
+    weightGrams: intOrNull(v.weightGrams, `Peso da variação ${n}`, 200_000) ?? shared.weightGrams,
+    widthMm: intOrNull(v.widthMm, `Largura da variação ${n}`, 200_000) ?? shared.widthMm,
+    heightMm: intOrNull(v.heightMm, `Altura da variação ${n}`, 200_000) ?? shared.heightMm,
+    lengthMm: intOrNull(v.lengthMm, `Comprimento da variação ${n}`, 200_000) ?? shared.lengthMm,
+  };
+}
+
 function parseVariants(body: Record<string, unknown>, shared: { weightGrams: number | null; widthMm: number | null; heightMm: number | null; lengthMm: number | null }): Variant[] {
   const raw = Array.isArray(body.variants) ? body.variants : [];
   if (raw.length === 0) throw new CheckoutError("Informe ao menos uma variação com preço.");
@@ -62,7 +75,7 @@ function parseVariants(body: Record<string, unknown>, shared: { weightGrams: num
       compareAt: compare != null && compare > price ? compare : null,
       stock: v.stock === "" || v.stock == null ? null : Math.max(0, Math.trunc(Number(v.stock)) || 0),
       minStock: Math.max(0, Math.trunc(Number(v.minStock)) || 0), maxInstallments: installments,
-      ...shared, active: v.active !== false,
+      ...variantDims(v, shared, index), active: v.active !== false,
     };
   });
 }

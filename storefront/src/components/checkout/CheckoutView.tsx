@@ -15,6 +15,7 @@ import {
   type QuoteResponse,
 } from "@/lib/checkout-types";
 import { isValidCep, onlyDigits } from "@/lib/shipping";
+import { readSavedCep } from "@/components/shipping/ShippingEstimator";
 import { PaymentBrick } from "./PaymentBrick";
 
 type Config = { ready: boolean; db: boolean; payments: boolean; mode: "simulated" | "live"; publicKey: string; maxInstallments: number; methods: Record<PayMethod, boolean> };
@@ -147,6 +148,11 @@ export function CheckoutView() {
   useEffect(() => {
     try {
       const raw = sessionStorage.getItem(DRAFT_KEY);
+      if (!raw) {
+        // Sem rascunho: usa o CEP já calculado na página do produto ou no carrinho.
+        const saved = readSavedCep();
+        if (saved) setAddress((a) => (a.cep ? a : { ...a, cep: maskCep(saved) }));
+      }
       if (raw) {
         const d = JSON.parse(raw) as Draft;
         setCustomer({ ...EMPTY_CUSTOMER, ...d.customer });
@@ -649,8 +655,11 @@ export function CheckoutView() {
                 })}
               </div>
               {show("shipping") && <p role="alert" className="mt-1 text-xs font-semibold text-dino-red">{show("shipping")}</p>}
-              {cepOk && quote?.shipping.length ? <p className="mt-2 text-[11px] text-gray-500 dark:text-zinc-500">Valores e prazos cotados agora (SuperFrete / Melhor Envio). O frete é recalculado no servidor ao finalizar o pedido.</p> : null}
-              {cepOk && !quoteLoading && quote && !quote.shipping.length ? (
+              {cepOk && quote?.shipping.length ? <p className="mt-2 text-[11px] text-gray-500 dark:text-zinc-500">Valores e prazos cotados agora com as transportadoras. O frete é recalculado no servidor ao finalizar o pedido.</p> : null}
+              {cepOk && quote?.shippingNotice ? (
+                <p role="status" className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-400/10 dark:text-amber-200">{quote.shippingNotice}</p>
+              ) : null}
+              {cepOk && !quoteLoading && quote && !quote.shipping.length && !quote.shippingNotice ? (
                 <p role="alert" className="mt-2 text-xs font-semibold text-dino-red">
                   Não encontramos frete para este CEP. Tente outro ou fale conosco no WhatsApp.
                 </p>

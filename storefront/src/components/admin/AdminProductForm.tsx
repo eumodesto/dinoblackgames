@@ -13,6 +13,7 @@ import { emptyPresets, isColorOption, isDisplay, presetByCode, presetByName, res
 import { swatchOf } from "./VariantOptionEditor";
 import { VariantOptionEditor } from "./VariantOptionEditor";
 import { VariantMatrix } from "./VariantMatrix";
+import VariantDimensions, { DIM_FIELDS } from "./VariantDimensions";
 import { combinable, combine, emptyVariant, newOptionUid, orderRows, variantKey, type OptionDef, type VariantRow } from "./variant-form";
 import { DragGrip } from "./DragGrip";
 
@@ -100,6 +101,8 @@ export function AdminProductForm({ productId }: { productId?: string }) {
       setVariants(orderRows(loadedOptions, (data.variants ?? []).map((v: Record<string, unknown>) => ({
         key: variantKey((v.options ?? {}) as Record<string, string>), id: v.id as string, sku: v.sku as string, options: (v.options ?? {}) as Record<string, string>,
         price: String(v.price ?? ""), compareAt: v.compare_at && Number(v.compare_at) > Number(v.price) ? String(v.compare_at) : "", cashPrice: v.cash_price ? String(v.cash_price) : "", imageUrl: typeof v.image_url === "string" ? v.image_url : "", stock: String(v.stock ?? 0), minStock: String(v.min_stock ?? 0), maxInstallments: String(v.max_installments ?? 10),
+        // Só mostra como medida própria o que difere da medida do produto (a da primeira variação).
+        ...Object.fromEntries(DIM_FIELDS.map(([field, column]) => [field, v[column] && v[column] !== first[column] ? String(v[column]) : ""])),
       }))));
     }).finally(() => setLoading(false));
   }, [productId]);
@@ -302,7 +305,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
       media: media.map((m) => ({ ...m, optionValue: !photoAxis.id || ownsPhoto(m) ? m.optionValue : undefined })),
       ...(mediaOptions ? { imageOption } : {}), locationId: form.locationId || undefined,
       // A foto da variação só vale se ainda está na galeria do produto.
-      variants: variants.map((v) => ({ id: v.id, sku: v.sku, options: v.options, price: v.price, compareAt: v.compareAt, stock: v.stock, minStock: v.minStock, maxInstallments: v.maxInstallments, ...(extras ? { cashPrice: v.cashPrice, imageUrl: media.some((m) => m.url === v.imageUrl) ? v.imageUrl : "" } : {}) })),
+      variants: variants.map((v) => ({ id: v.id, sku: v.sku, options: v.options, price: v.price, compareAt: v.compareAt, stock: v.stock, minStock: v.minStock, maxInstallments: v.maxInstallments, weightGrams: v.weightGrams ?? "", widthMm: v.widthMm ?? "", heightMm: v.heightMm ?? "", lengthMm: v.lengthMm ?? "", ...(extras ? { cashPrice: v.cashPrice, imageUrl: media.some((m) => m.url === v.imageUrl) ? v.imageUrl : "" } : {}) })),
       homeHighlights: { hero: { ...highlights.hero }, flash: { ...highlights.flash, endsAt: localInputToIso(highlights.flash.endsAt) } },
       specsText, inBox: inBoxText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean), faq,
     };
@@ -473,8 +476,9 @@ export function AdminProductForm({ productId }: { productId?: string }) {
         : <p className="text-xs text-zinc-500">Preço no Pix e foto por variação ficam disponíveis assim que a atualização 20261125000018 do banco for aplicada.</p>}
     </div>
 
-    <div className={`${card} md:grid-cols-4`}><div className="md:col-span-4"><h2 className="font-bold text-white">Dimensões para entrega</h2><p className="mt-1 text-xs text-zinc-500">Embalagem pronta para envio (vale para todas as variações). Peso em gramas; medidas em milímetros.</p></div>
+    <div className={`${card} md:grid-cols-4`}><div className="md:col-span-4"><h2 className="font-bold text-white">Dimensões para entrega</h2><p className="mt-1 text-xs text-zinc-500">Embalagem pronta para envio, usada na cotação do Melhor Envio. Peso em gramas; medidas em milímetros (a cotação converte para kg e cm). Sem medidas, o frete usa um pacote padrão de 800 g e 30 × 12 × 40 cm.</p></div>
       {field("weightGrams", "Peso (g)", { type: "number", placeholder: "Ex.: 4500" })}{field("heightMm", "Altura (mm)", { type: "number", placeholder: "Ex.: 150" })}{field("widthMm", "Largura (mm)", { type: "number", placeholder: "Ex.: 400" })}{field("lengthMm", "Comprimento (mm)", { type: "number", placeholder: "Ex.: 300" })}
+      {hasCombos && variants.length > 1 && <VariantDimensions variants={variants} defaults={form} onPatch={patchVariant} />}
     </div>
 
     <div className={`${card} md:grid-cols-2`}>

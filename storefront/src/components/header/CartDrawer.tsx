@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
+import ShippingEstimator from "@/components/shipping/ShippingEstimator";
 import {
   ShoppingCartIcon,
   type ShoppingCartIconHandle,
@@ -35,6 +36,10 @@ export function CartButton() {
 
 export function CartDrawer() {
   const { open, setOpen, items, subtotal, removeItem, updateQty } = useCart();
+  const shippingItems = useMemo(
+    () => items.map((l) => ({ slug: l.product.slug, color: l.color, storage: l.storage, condition: l.condition, options: l.options, addons: l.addons, qty: l.qty })),
+    [items],
+  );
 
   if (!open) return null;
 
@@ -174,6 +179,14 @@ export function CartDrawer() {
         </div>
 
         <div className="border-t border-gray-100 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] dark:border-zinc-800">
+          {items.length > 0 && (
+            <details className="mb-3 rounded-xl border border-gray-200 px-3 py-2 dark:border-zinc-800">
+              <summary className="cursor-pointer text-sm font-bold text-gray-900 dark:text-white">Calcular frete</summary>
+              <div className="pt-2">
+                <ShippingEstimator items={shippingItems} title="CEP de entrega" compact />
+              </div>
+            </details>
+          )}
           <div className="mb-3 flex items-center justify-between">
             <span className="font-bold text-gray-500">Subtotal:</span>
             <span className="text-lg font-black text-dino-red">

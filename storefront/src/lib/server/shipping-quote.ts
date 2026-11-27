@@ -3,6 +3,7 @@ import type { ShippingChoice } from "@/lib/checkout-types";
 import { isValidCep, onlyDigits, pickupOption } from "@/lib/shipping";
 import { env } from "./env";
 import { getSql } from "./sql";
+import { meRuntime } from "./melhor-envio";
 import {
   quoteMelhorEnvio,
   quoteSuperFrete,
@@ -20,7 +21,8 @@ export type QuotePackageInput = {
   weightGrams?: number;
 };
 
-async function originCep(): Promise<string> {
+async function originCep(panelCep?: string): Promise<string> {
+  if (panelCep && panelCep.length === 8) return panelCep;
   if (env.shippingOriginCep.length === 8) return env.shippingOriginCep;
   try {
     const sql = await getSql();
@@ -58,12 +60,13 @@ function mmToProduct(p: {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Monta pacotes a partir das linhas da cotação (com dimensões do banco quando houver variantId). */
-export async function buildParcels(lines: QuotePackageInput[]): Promise<{ products: ParcelProduct[]; insuranceTotal: number }> {
+export async function buildParcels(lines: QuotePackageInput[]): Promise<{ products: ParcelProduct[]; insuranceTotal: number; estimated: boolean }> {
   const ok = lines.filter((l) => l.qty > 0);
   if (!ok.length) {
     return {
       products: [mmToProduct({ qty: 1, unitPrice: 0, ...DEFAULT_MM })],
       insuranceTotal: 0,
+      estimated: true,
     };
   }
 
@@ -86,8 +89,10 @@ export async function buildParcels(lines: QuotePackageInput[]): Promise<{ produc
     for (const r of rows) dims.set(r.id, r);
   }
 
+  let estimated = false;
   const products = ok.map((l, i) => {
     const d = l.variantId ? dims.get(l.variantId) : undefined;
+    if (!d?.weight_grams || !d.width_mm || !d.height_mm || !d.length_mm) estimated = true;
     return mmToProduct({
       id: l.variantId ?? String(i + 1),
       qty: l.qty,
@@ -100,72 +105,103 @@ export async function buildParcels(lines: QuotePackageInput[]): Promise<{ produc
   });
 
   const insuranceTotal = round2(products.reduce((s, p) => s + (p.insuranceValue ?? 0) * p.quantity, 0));
-  return { products, insuranceTotal };
+  return { products, insuranceTotal, estimated };
 }
+
+type Attempt = { name: string; run: () => Promise<ShippingChoice[]> };
+
+/** Ordem das transportadoras: painel (Melhor Envio principal ou reserva) ou, sem painel, SHIPPING_PROVIDER. */
+async function attempts(toCep: string, products: ParcelProduct[], insuranceTotal: number): Promise<{ list: Attempt[]; key: string }> {
+  const me = await meRuntime();
+  const from = await originCep(me?.originCep);
+  const sf: Attempt | null = env.superfreteToken ? { name: "SuperFrete", run: () => quoteSuperFrete(from, toCep, products, insuranceTotal) } : null;
+  const mel: Attempt | null = me ? { name: "Melhor Envio", run: () => quoteMelhorEnvio(me, from, toCep, products) } : null;
+
+  let order: (Attempt | null)[];
+  if (me?.source === "panel") order = me.role === "primary" ? [mel, sf] : [sf, mel];
+  else if (env.shippingProvider === "superfrete") order = [sf];
+  else if (env.shippingProvider === "melhor_envio") order = [mel];
+  else order = [sf, mel];
+
+  const list = order.filter((a): a is Attempt => a !== null);
+  const key = JSON.stringify([from, toCep, products, insuranceTotal, list.map((a) => a.name), me?.environment, me?.services, me?.receipt, me?.ownHand, me?.extraDays]);
+  return { list, key };
+}
+
+// Cache curto: o checkout cota várias vezes o mesmo carrinho (e recalcula ao criar o pedido).
+const CACHE_MS = 10 * 60_000;
+const cache = new Map<string, { at: number; value: ShippingChoice[] }>();
 
 async function carrierQuotes(toCep: string, products: ParcelProduct[], insuranceTotal: number): Promise<ShippingChoice[]> {
-  const from = await originCep();
-  const prefer = env.shippingProvider;
+  const { list, key } = await attempts(toCep, products, insuranceTotal);
+  if (!list.length) throw new NoCarrierError();
+
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+
   const errors: string[] = [];
-
-  const trySf = async () => {
-    if (!env.superfreteToken) throw new ShippingProviderError("SUPERFRETE_TOKEN ausente", "superfrete", 500);
-    return quoteSuperFrete(from, toCep, products, insuranceTotal);
-  };
-  const tryMe = async () => {
-    if (!env.melhorEnvioToken) throw new ShippingProviderError("MELHOR_ENVIO_TOKEN ausente", "melhor_envio", 500);
-    return quoteMelhorEnvio(from, toCep, products);
-  };
-
-  if (prefer === "superfrete") return trySf();
-  if (prefer === "melhor_envio") return tryMe();
-
-  // auto: SuperFrete primeiro; Melhor Envio se falhar ou vier vazio
-  if (env.superfreteToken) {
+  for (const a of list) {
     try {
-      const sf = await trySf();
-      if (sf.length) return sf;
-      errors.push("SuperFrete sem opções");
+      const value = await a.run();
+      if (value.length) {
+        if (cache.size > 300) cache.clear();
+        cache.set(key, { at: Date.now(), value });
+        return value;
+      }
+      errors.push(`${a.name} sem opções`);
     } catch (e) {
-      errors.push(e instanceof Error ? e.message : "SuperFrete falhou");
+      errors.push(e instanceof Error ? e.message : `${a.name} falhou`);
     }
   }
-  if (env.melhorEnvioToken) {
-    try {
-      const me = await tryMe();
-      if (me.length) return me;
-      errors.push("Melhor Envio sem opções");
-    } catch (e) {
-      errors.push(e instanceof Error ? e.message : "Melhor Envio falhou");
-    }
-  }
-
-  if (!env.superfreteToken && !env.melhorEnvioToken) {
-    throw new ShippingProviderError("Nenhum token de frete configurado", "superfrete", 500);
-  }
-  throw new ShippingProviderError(errors.join(" · ") || "Cotação de frete indisponível", "superfrete", 502);
+  throw new ShippingProviderError(errors.join(" · ") || "Cotação de frete indisponível", "melhor_envio", 502);
 }
 
+class NoCarrierError extends Error {
+  constructor() {
+    super("Nenhuma transportadora configurada");
+    this.name = "NoCarrierError";
+  }
+}
+
+export type ShippingQuoteResult = {
+  options: ShippingChoice[];
+  /** Aviso para o cliente quando a cotação automática não aconteceu ou usou embalagem padrão. */
+  notice: string | null;
+  /** Algum item sem medidas cadastradas: a cotação usou o pacote padrão. */
+  estimated: boolean;
+};
+
 /**
- * Opções de entrega para o CEP: retirada (DF) + cotação real SuperFrete / Melhor Envio.
+ * Opções de entrega para o CEP: retirada (DF) + cotação real (Melhor Envio / SuperFrete), com aviso claro quando não der.
  */
-export async function quoteShippingOptions(toCepInput: string, lines: QuotePackageInput[]): Promise<ShippingChoice[]> {
+export async function quoteShipping(toCepInput: string, lines: QuotePackageInput[]): Promise<ShippingQuoteResult> {
   const toCep = onlyDigits(toCepInput);
-  if (!isValidCep(toCep)) return [];
+  if (!isValidCep(toCep)) return { options: [], notice: null, estimated: false };
 
   const options: ShippingChoice[] = [];
   const pickup = pickupOption(toCep);
   if (pickup) options.push(pickup);
 
-  const { products, insuranceTotal } = await buildParcels(lines);
+  const { products, insuranceTotal, estimated } = await buildParcels(lines);
+  let notice: string | null = estimated
+    ? "Frete estimado com embalagem padrão: este produto ainda não tem peso e medidas cadastrados."
+    : null;
   try {
-    const carriers = await carrierQuotes(toCep, products, insuranceTotal);
-    options.push(...carriers);
+    options.push(...(await carrierQuotes(toCep, products, insuranceTotal)));
   } catch (e) {
-    console.error("[shipping] cotação falhou:", e instanceof Error ? e.message : e);
-    // Sem transportadora: ainda devolve retirada quando existir.
+    if (e instanceof NoCarrierError) {
+      notice = "O cálculo automático de frete ainda não está ativo. Fale com a gente no WhatsApp para combinar a entrega.";
+    } else {
+      console.error("[shipping] cotação falhou:", e instanceof Error ? e.message : e);
+      notice = "Não conseguimos consultar as transportadoras agora. Tente de novo em instantes ou fale com a gente no WhatsApp.";
+    }
   }
-  return options;
+  return { options, notice, estimated };
+}
+
+/** Só as opções (checkout e quem não precisa do aviso). */
+export async function quoteShippingOptions(toCepInput: string, lines: QuotePackageInput[]): Promise<ShippingChoice[]> {
+  return (await quoteShipping(toCepInput, lines)).options;
 }
 
 export function findQuotedShipping(options: ShippingChoice[], id: string) {

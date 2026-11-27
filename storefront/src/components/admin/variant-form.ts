@@ -11,6 +11,8 @@ export const newOptionUid = () => `opt-${++uidSeq}`;
 export type VariantRow = {
   key: string; id?: string; sku?: string; options: Record<string, string>;
   price: string; compareAt: string; cashPrice: string; imageUrl: string; stock: string; minStock: string; maxInstallments: string;
+  /** Medidas próprias para o frete; vazio = usa as medidas do produto. */
+  weightGrams?: string; widthMm?: string; heightMm?: string; lengthMm?: string;
 };
 
 export const variantKey = (options: Record<string, string>) => JSON.stringify(Object.entries(options).sort(([a], [b]) => a.localeCompare(b)));

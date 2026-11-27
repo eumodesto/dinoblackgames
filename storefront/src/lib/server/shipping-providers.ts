@@ -1,6 +1,7 @@
 import "server-only";
 import { env } from "./env";
 import type { ShippingChoice } from "@/lib/checkout-types";
+import { meRuntimeAfter401, type MeRuntime } from "./melhor-envio";
 
 export type ParcelProduct = {
   id?: string;
@@ -56,11 +57,15 @@ function toChoice(raw: RawQuote): ShippingChoice {
 }
 
 async function postJson(url: string, token: string, body: unknown) {
+  return postJsonUa(url, token, env.shippingUserAgent, body);
+}
+
+async function postJsonUa(url: string, token: string, userAgent: string, body: unknown) {
   const res = await fetch(url, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,
-      "User-Agent": env.shippingUserAgent,
+      "User-Agent": userAgent,
       Accept: "application/json",
       "Content-Type": "application/json",
     },
@@ -130,11 +135,9 @@ export async function quoteSuperFrete(fromCep: string, toCep: string, products: 
   return out.map(toChoice).sort((a, b) => a.price - b.price || a.etaDays - b.etaDays);
 }
 
-/** Cotação Melhor Envio — POST /api/v2/me/shipment/calculate */
-export async function quoteMelhorEnvio(fromCep: string, toCep: string, products: ParcelProduct[]): Promise<ShippingChoice[]> {
-  if (!env.melhorEnvioToken) throw new ShippingProviderError("MELHOR_ENVIO_TOKEN não configurado", "melhor_envio", 500);
-
-  const { ok, status, data } = await postJson(`${env.melhorEnvioApiBase}/api/v2/me/shipment/calculate`, env.melhorEnvioToken, {
+/** Cotação Melhor Envio — POST /api/v2/me/shipment/calculate (só cota: não compra nem gera etiqueta). */
+export async function quoteMelhorEnvio(rt: MeRuntime, fromCep: string, toCep: string, products: ParcelProduct[]): Promise<ShippingChoice[]> {
+  const body = {
     from: { postal_code: fromCep },
     to: { postal_code: toCep },
     products: products.map((p, i) => ({
@@ -142,19 +145,29 @@ export async function quoteMelhorEnvio(fromCep: string, toCep: string, products:
       width: Math.max(1, Math.round(p.width)),
       height: Math.max(1, Math.round(p.height)),
       length: Math.max(1, Math.round(p.length)),
-      weight: p.weight,
+      weight: Math.max(0.01, Math.round(p.weight * 1000) / 1000),
       insurance_value: round2(p.insuranceValue ?? 0),
       quantity: p.quantity,
     })),
-    options: { receipt: false, own_hand: false },
-    services: "1,2,18",
-  });
+    options: { receipt: rt.receipt, own_hand: rt.ownHand },
+    ...(rt.services.trim() ? { services: rt.services.trim() } : {}),
+  };
+
+  let current = rt;
+  let res = await postJsonUa(`${current.base}/api/v2/me/shipment/calculate`, current.token, current.userAgent, body);
+  if (res.status === 401) {
+    const renewed = await meRuntimeAfter401(current);
+    if (renewed) {
+      current = renewed;
+      res = await postJsonUa(`${current.base}/api/v2/me/shipment/calculate`, current.token, current.userAgent, body);
+    }
+  }
+  const { ok, status, data } = res;
 
   if (!ok) {
-    const msg =
-      data && typeof data === "object" && "message" in data && typeof (data as { message: unknown }).message === "string"
-        ? (data as { message: string }).message
-        : `Melhor Envio respondeu ${status}`;
+    const msg = status === 401
+      ? "Melhor Envio recusou o token (expirado ou revogado). Reconecte em Configurações → Integrações → Frete."
+      : meErrorMessage(data) ?? `Melhor Envio respondeu ${status}`;
     throw new ShippingProviderError(msg, "melhor_envio", status >= 400 && status < 500 ? 400 : 502);
   }
 
@@ -166,7 +179,7 @@ export async function quoteMelhorEnvio(fromCep: string, toCep: string, products:
     const id = Number(r.id);
     const price = Number(r.custom_price ?? r.price);
     const eta = Number(r.custom_delivery_time ?? r.delivery_time ?? 0);
-    if (!Number.isFinite(id) || !Number.isFinite(price) || price < 0) continue;
+    if (!Number.isFinite(id) || !Number.isFinite(price) || price <= 0) continue;
     const company = (r.company as { name?: string } | undefined)?.name;
     out.push({
       provider: "melhor_envio",
@@ -174,8 +187,17 @@ export async function quoteMelhorEnvio(fromCep: string, toCep: string, products:
       name: String(r.name ?? `Serviço ${id}`),
       company: company ? String(company) : undefined,
       price,
-      etaDays: Number.isFinite(eta) ? Math.max(0, Math.round(eta)) : 0,
+      etaDays: (Number.isFinite(eta) ? Math.max(0, Math.round(eta)) : 0) + current.extraDays,
     });
   }
   return out.map(toChoice).sort((a, b) => a.price - b.price || a.etaDays - b.etaDays);
+}
+
+/** Mensagem legível de um erro do Melhor Envio (422 traz `errors` por campo). */
+function meErrorMessage(data: unknown): string | null {
+  if (!data || typeof data !== "object") return null;
+  const d = data as { message?: unknown; errors?: Record<string, unknown> };
+  const first = d.errors && Object.values(d.errors).flat().find((x) => typeof x === "string");
+  if (typeof first === "string") return first;
+  return typeof d.message === "string" ? d.message : null;
 }

@@ -71,6 +71,8 @@ export type QuoteResponse = {
   coupon: CouponResult | null;
   weightGrams: number;
   shipping: ShippingChoice[];
+  /** Aviso de frete para o cliente (sem integração, transportadoras fora do ar ou embalagem padrão). */
+  shippingNotice?: string | null;
 };
 
 export type AddressInput = {
