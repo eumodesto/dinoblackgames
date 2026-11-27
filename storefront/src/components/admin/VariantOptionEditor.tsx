@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { AdminSelect } from "./AdminSelect";
 import type { OptionDef } from "./variant-form";
 import { optionCode } from "@/lib/catalog-normalize";
@@ -27,7 +27,7 @@ type Props = {
 /** Cor de um valor: a escolhida no seletor ou, sem ela, a deduzida do nome ("Azul" → azul). */
 export const swatchOf = (v: OptionValueDef) => (isHex(v.swatch) ? v.swatch : colorSwatch(v.label));
 
-export function VariantOptionEditor({ option, takenCodes, presets, typed, onChange, onRemove, onForgetSaved }: Props) {
+export function VariantOptionEditor({ option, takenCodes, presets, typed, onChange, onRemove, onForgetSaved, dragHandle, order }: Props & { dragHandle?: ReactNode; order?: number }) {
   const preset = presetByName(option.name);
   const code = option.code || optionCode(option.name);
   const isColor = isColorOption(code, option.name);
@@ -120,6 +120,13 @@ export function VariantOptionEditor({ option, takenCodes, presets, typed, onChan
 
   return (
     <div className="grid gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
+      {dragHandle && (
+        <div className="-mb-1 -mt-1 flex items-center gap-2 border-b border-zinc-800/80 pb-2">
+          {dragHandle}
+          <span className="text-[11px] font-bold uppercase tracking-wide text-zinc-500">{order}ª na página do produto</span>
+          <span className="ml-auto hidden text-[11px] text-zinc-600 sm:inline">Arraste pela alça para mudar a ordem</span>
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(200px,240px)_minmax(200px,240px)_1fr_auto] lg:items-start">
         <div>
           <span className={label}>Tipo de variação</span>

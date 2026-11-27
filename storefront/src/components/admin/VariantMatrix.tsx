@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { DragGrip } from "./DragGrip";
 import { AdminSelect } from "./AdminSelect";
 import { MediaPicker, type PickedMedia } from "./MediaPicker";
 import { brl, type OptionDef, type VariantRow } from "./variant-form";
@@ -66,9 +67,18 @@ type Props = {
   onPatch: (key: string, patch: Partial<VariantRow>) => void;
   onBulk: (keys: Set<string>, update: (v: VariantRow) => Partial<VariantRow>) => void;
   onAddMedia: (item: PickedMedia) => void;
+  /** Reordenar linhas (só quando há uma variação; com várias, a ordem segue as variações e os valores). */
+  onMoveRow?: (from: number, to: number) => void;
 };
 
-export function VariantMatrix({ variants, options, media, extras, hasOptions, onPatch, onBulk, onAddMedia }: Props) {
+export function VariantMatrix({ variants, options, media, extras, hasOptions, onPatch, onBulk, onAddMedia, onMoveRow }: Props) {
+  const tableRef = useRef<HTMLTableSectionElement>(null);
+  const cardsRef = useRef<HTMLUListElement>(null);
+  const [rowDrag, setRowDrag] = useState<number | null>(null);
+  const movable = Boolean(onMoveRow) && variants.length > 1;
+  const rowGrip = (i: number, v: VariantRow, scope: typeof tableRef | typeof cardsRef) => movable && onMoveRow
+    ? <DragGrip index={i} count={variants.length} name={label(v)} attr="data-ridx" scope={scope} onMove={onMoveRow} onDragging={setRowDrag} />
+    : null;
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [field, setField] = useState<Field>("price");
   const [op, setOp] = useState<Op>("set");
@@ -79,7 +89,8 @@ export function VariantMatrix({ variants, options, media, extras, hasOptions, on
   const keys = useMemo(() => new Set(variants.map((v) => v.key)), [variants]);
   const sel = useMemo(() => new Set([...selected].filter((k) => keys.has(k))), [selected, keys]);
   const allOn = sel.size > 0 && sel.size === variants.length;
-  const label = (v: VariantRow) => Object.values(v.options).join(" · ") || "Produto";
+  // Nome da linha na ordem das variações (a mesma da página do produto).
+  const label = (v: VariantRow) => options.filter((o) => o.code in v.options).map((o) => v.options[o.code]).concat(Object.entries(v.options).filter(([k]) => !options.some((o) => o.code === k)).map(([, x]) => x)).join(" · ") || "Produto";
   const fields = FIELDS.filter((f) => extras || f.value !== "cashPrice");
   const ops = opsFor(field);
   const needsAmount = op !== "clear";
@@ -191,6 +202,7 @@ export function VariantMatrix({ variants, options, media, extras, hasOptions, on
       <div className="hidden overflow-x-auto md:block">
         <table className={`w-full text-left text-sm ${extras ? "min-w-[940px]" : "min-w-[680px]"}`}>
           <thead><tr className="text-[11px] uppercase tracking-wide text-zinc-500">
+            {movable && <th className="w-7 pb-2"><span className="sr-only">Ordem</span></th>}
             {hasOptions && variants.length > 1 && <th className="w-8 pb-2 pr-2"><input type="checkbox" aria-label="Selecionar todas" checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(variants.map((v) => v.key)))} className="accent-red-600" /></th>}
             <th className="pb-2 pr-2 font-bold">{hasOptions ? "Variação" : "Produto"}</th>
             {extras && <th className="pb-2 pr-2 font-bold">Foto</th>}
@@ -199,10 +211,11 @@ export function VariantMatrix({ variants, options, media, extras, hasOptions, on
             {extras && <th className="pb-2 pr-2 font-bold">Preço no Pix</th>}
             <th className="pb-2 pr-2 font-bold">Estoque</th><th className="pb-2 pr-2 font-bold">Mínimo</th><th className="pb-2 font-bold">Parcelas</th>
           </tr></thead>
-          <tbody>{variants.map((v) => {
+          <tbody ref={tableRef}>{variants.map((v, i) => {
             const f = inputs(v);
             return (
-              <tr key={v.key} className={`border-t border-zinc-800 ${sel.has(v.key) ? "bg-dino-red/5" : ""}`}>
+              <tr key={v.key} data-ridx={i} className={`border-t border-zinc-800 ${rowDrag === i ? "bg-dino-red/10 outline outline-1 outline-dino-red/60" : sel.has(v.key) ? "bg-dino-red/5" : ""}`}>
+                {movable && <td className="py-2 align-middle">{rowGrip(i, v, tableRef)}</td>}
                 {hasOptions && variants.length > 1 && <td className="py-2 pr-2 align-middle"><input type="checkbox" aria-label={`Selecionar ${label(v)}`} checked={sel.has(v.key)} onChange={() => toggle(v.key)} className="accent-red-600" /></td>}
                 <td className="py-2 pr-2 align-middle"><div className="font-semibold text-white">{label(v)}</div>{v.sku && <div className="font-mono text-[11px] text-zinc-500">{v.sku}</div>}</td>
                 {extras && <td className="py-2 pr-2">{photoButton(v)}</td>}
@@ -219,12 +232,13 @@ export function VariantMatrix({ variants, options, media, extras, hasOptions, on
       </div>
 
       {/* Celular: um cartão por variação */}
-      <ul className="grid gap-2 md:hidden">
-        {variants.map((v) => {
+      <ul ref={cardsRef} className="grid gap-2 md:hidden">
+        {variants.map((v, i) => {
           const f = inputs(v);
           return (
-            <li key={v.key} className={`rounded-xl border p-3 ${sel.has(v.key) ? "border-dino-red/60 bg-dino-red/5" : "border-zinc-800 bg-zinc-950"}`}>
+            <li key={v.key} data-ridx={i} className={`rounded-xl border p-3 ${rowDrag === i ? "border-dino-red ring-2 ring-dino-red/40" : sel.has(v.key) ? "border-dino-red/60 bg-dino-red/5" : "border-zinc-800 bg-zinc-950"}`}>
               <div className="flex items-center gap-2">
+                {rowGrip(i, v, cardsRef)}
                 {hasOptions && variants.length > 1 && <input type="checkbox" aria-label={`Selecionar ${label(v)}`} checked={sel.has(v.key)} onChange={() => toggle(v.key)} className="h-4 w-4 accent-red-600" />}
                 {extras && photoButton(v)}
                 <div className="min-w-0 flex-1"><div className="truncate font-semibold text-white">{label(v)}</div>{v.sku && <div className="truncate font-mono text-[11px] text-zinc-500">{v.sku}</div>}</div>
@@ -241,6 +255,10 @@ export function VariantMatrix({ variants, options, media, extras, hasOptions, on
           );
         })}
       </ul>
+
+      {hasOptions && variants.length > 1 && (
+        <p className="text-[11px] text-zinc-500">{movable ? "Arraste as linhas pela alça para definir a ordem na página do produto." : "A ordem das linhas segue a ordem das variações e dos valores acima (arraste-os para mudar); é a mesma ordem da página do produto."}</p>
+      )}
 
       <MediaPicker
         open={photoFor !== null}

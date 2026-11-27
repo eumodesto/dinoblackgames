@@ -1,7 +1,11 @@
 import type { OptionDisplay, OptionValueDef } from "@/lib/variant-options";
 
 /** Uma opção no formulário do produto (Cor, Armazenamento, Desbloqueio…). */
-export type OptionDef = { code: string; name: string; display: OptionDisplay; values: OptionValueDef[]; draft: string; custom?: boolean };
+export type OptionDef = { code: string; name: string; display: OptionDisplay; values: OptionValueDef[]; draft: string; custom?: boolean; uid?: string };
+
+let uidSeq = 0;
+/** Id local e estável de cada bloco de variação (chave do React ao reordenar; não vai para o banco). */
+export const newOptionUid = () => `opt-${++uidSeq}`;
 
 /** Uma combinação vendável (preço e estoque próprios). */
 export type VariantRow = {
@@ -27,6 +31,20 @@ export function combine(options: OptionDef[], previous: VariantRow[]): VariantRo
     const key = variantKey(combo);
     return byKey.get(key) ?? { ...emptyVariant(), key, options: combo, price: template?.price ?? "", maxInstallments: template?.maxInstallments ?? "10" };
   });
+}
+
+/**
+ * Ordena as linhas como a loja mostra: pela ordem das variações e, dentro de cada uma, pela ordem dos valores.
+ * Não cria nem remove combinações (diferente de `combine`).
+ */
+export function orderRows(options: OptionDef[], rows: VariantRow[]): VariantRow[] {
+  const usable = combinable(options);
+  if (!usable.length) return rows;
+  const rank = (v: VariantRow) => usable.map((o) => { const i = o.values.findIndex((x) => x.label === v.options[o.code]); return i < 0 ? Number.MAX_SAFE_INTEGER : i; });
+  return rows
+    .map((v, i) => ({ v, r: rank(v), i }))
+    .sort((a, b) => { for (let k = 0; k < a.r.length; k++) if (a.r[k] !== b.r[k]) return a.r[k] - b.r[k]; return a.i - b.i; })
+    .map((x) => x.v);
 }
 
 export const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

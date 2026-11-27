@@ -13,7 +13,8 @@ import { emptyPresets, isColorOption, isDisplay, presetByCode, presetByName, res
 import { swatchOf } from "./VariantOptionEditor";
 import { VariantOptionEditor } from "./VariantOptionEditor";
 import { VariantMatrix } from "./VariantMatrix";
-import { combinable, combine, emptyVariant, variantKey, type OptionDef, type VariantRow } from "./variant-form";
+import { combinable, combine, emptyVariant, newOptionUid, orderRows, variantKey, type OptionDef, type VariantRow } from "./variant-form";
+import { DragGrip } from "./DragGrip";
 
 type Meta = { categories: { id: string; name: string }[]; locations: { id: string; name: string }[]; tags: string[] };
 type Media = { url: string; alt: string; width?: number | null; height?: number | null; bytes?: number | null; optionValue?: string };
@@ -89,15 +90,17 @@ export function AdminProductForm({ productId }: { productId?: string }) {
       setMedia((data.media ?? []).map((m: Media & { option_value?: string | null }) => ({ url: m.url, alt: m.alt, width: m.width, height: m.height, bytes: m.bytes, ...(m.option_value ? { optionValue: m.option_value } : {}) })));
       setImageOption(typeof p.image_option === "string" ? p.image_option : "");
       setTags(data.tags ?? []);
-      setOptions((data.options ?? []).map((o: { code: string; name: string; display?: string; values: (string | OptionValueDef)[] }) => ({
-        code: o.code, name: o.name, draft: "", custom: !presetByName(o.name),
+      const loadedOptions: OptionDef[] = (data.options ?? []).map((o: { code: string; name: string; display?: string; values: (string | OptionValueDef)[] }) => ({
+        uid: newOptionUid(), code: o.code, name: o.name, draft: "", custom: !presetByName(o.name),
         display: isDisplay(o.display) ? o.display : "buttons",
         values: o.values.map((v) => (typeof v === "string" ? { label: v } : { label: v.label, swatch: v.swatch ?? null, price: Number(v.price ?? 0) })),
-      })));
-      setVariants((data.variants ?? []).map((v: Record<string, unknown>) => ({
+      }));
+      setOptions(loadedOptions);
+      // As linhas chegam por preço; aqui seguem a ordem personalizada (variações e valores), como na loja.
+      setVariants(orderRows(loadedOptions, (data.variants ?? []).map((v: Record<string, unknown>) => ({
         key: variantKey((v.options ?? {}) as Record<string, string>), id: v.id as string, sku: v.sku as string, options: (v.options ?? {}) as Record<string, string>,
         price: String(v.price ?? ""), compareAt: v.compare_at && Number(v.compare_at) > Number(v.price) ? String(v.compare_at) : "", cashPrice: v.cash_price ? String(v.cash_price) : "", imageUrl: typeof v.image_url === "string" ? v.image_url : "", stock: String(v.stock ?? 0), minStock: String(v.min_stock ?? 0), maxInstallments: String(v.max_installments ?? 10),
-      })));
+      }))));
     }).finally(() => setLoading(false));
   }, [productId]);
 
@@ -176,7 +179,17 @@ export function AdminProductForm({ productId }: { productId?: string }) {
 
   // ---- opções e variações
   const updateOptions = (next: OptionDef[]) => { setOptions(next); setVariants((current) => combine(next, current)); };
-  const addOption = () => updateOptions([...options, { code: "", name: "", display: "buttons", values: [], draft: "" }]);
+  const addOption = () => updateOptions([...options, { uid: newOptionUid(), code: "", name: "", display: "buttons", values: [], draft: "" }]);
+  // Ordem das variações (Cor antes de Armazenamento...): é a ordem na página do produto e agrupa as linhas da tabela.
+  const optionListRef = useRef<HTMLDivElement>(null);
+  const [optionDrag, setOptionDrag] = useState<number | null>(null);
+  const moveOption = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= options.length) return;
+    const next = [...options];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
+    updateOptions(next);
+  };
   const patchOption = (index: number, patch: Partial<OptionDef>) => {
     const prev = options[index];
     const next = options.map((o, i) => (i === index ? { ...o, ...patch } : o));
@@ -197,6 +210,18 @@ export function AdminProductForm({ productId }: { productId?: string }) {
     if (recombine) updateOptions(next); else setOptions(next);
   };
   const patchVariant = (key: string, patch: Partial<VariantRow>) => setVariants((current) => current.map((v) => (v.key === key ? { ...v, ...patch } : v)));
+  /** Arrastar uma linha da tabela (uma variação só) muda a ordem do valor dela, que é a ordem na loja. */
+  const rowOption = combinable(options).length === 1 ? combinable(options)[0] : null;
+  const moveRow = (from: number, to: number) => {
+    if (!rowOption) return;
+    const fi = rowOption.values.findIndex((v) => v.label === variants[from]?.options[rowOption.code]);
+    const ti = rowOption.values.findIndex((v) => v.label === variants[to]?.options[rowOption.code]);
+    if (fi < 0 || ti < 0 || fi === ti) return;
+    const values = [...rowOption.values];
+    const [item] = values.splice(fi, 1);
+    values.splice(ti, 0, item);
+    patchOption(options.indexOf(rowOption), { values });
+  };
   const bulkVariants = (keys: Set<string>, update: (v: VariantRow) => Partial<VariantRow>) => setVariants((current) => current.map((v) => (keys.has(v.key) ? { ...v, ...update(v) } : v)));
 
   /** Guarda tipos personalizados e valores novos dos tipos prontos para os próximos produtos (não bloqueia o salvar). */
@@ -415,10 +440,12 @@ export function AdminProductForm({ productId }: { productId?: string }) {
         {!hasOptions && <button type="button" className={ghost} onClick={addOption}>+ Este produto tem variações</button>}
       </div>
 
-      {options.map((option, index) => (
+      {options.length > 0 && <div ref={optionListRef} className="grid gap-3">{options.map((option, index) => (
+        <div key={option.uid ?? index} data-oidx={index} className={`rounded-xl transition ${optionDrag === index ? "opacity-80 ring-2 ring-dino-red" : ""}`}>
         <VariantOptionEditor
-          key={index}
           option={option}
+          order={index + 1}
+          dragHandle={options.length > 1 ? <DragGrip index={index} count={options.length} name={option.name || `variação ${index + 1}`} attr="data-oidx" scope={optionListRef} onMove={moveOption} onDragging={setOptionDrag} /> : undefined}
           typed={typed}
           presets={presets}
           takenCodes={new Set(options.filter((_, i) => i !== index).map((o) => o.code || optionCode(o.name)))}
@@ -426,7 +453,8 @@ export function AdminProductForm({ productId }: { productId?: string }) {
           onRemove={() => updateOptions(options.filter((_, i) => i !== index))}
           onForgetSaved={forgetSaved}
         />
-      ))}
+        </div>
+      ))}</div>}
       {hasOptions && options.length < 8 && <button type="button" className={`${ghost} justify-self-start`} onClick={addOption}>+ Outra opção</button>}
 
       <VariantMatrix
@@ -437,6 +465,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
         hasOptions={hasCombos}
         onPatch={patchVariant}
         onBulk={bulkVariants}
+        onMoveRow={rowOption ? moveRow : undefined}
         onAddMedia={(item) => setMedia((current) => (current.some((m) => m.url === item.url) ? current : [...current, { url: item.url, alt: item.alt || form.name || "", width: item.width, height: item.height }]))}
       />
       {extras
