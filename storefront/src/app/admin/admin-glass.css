@@ -180,6 +180,11 @@
   content: ""; position: absolute; inset: 0 0 0 9px; z-index: -1;
   background: var(--gd-surface); border: 1px solid var(--gd-rim); border-radius: 14px; box-shadow: 0 8px 22px rgb(var(--gd-dark-shadow) / 22%);
 }
+/* Tema escuro: o painel quase some sobre as tabelas escuras; borda clara, fundo um tom acima e sombra mais funda. */
+.gd-app[data-theme="dark"] .gd-dock-sub::before {
+  background: #23272e; border-color: rgb(255 255 255 / 18%);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 55%), 0 14px 32px rgb(0 0 0 / 60%);
+}
 .gd-dock-group:is(:hover, :focus-within) .gd-dock-sub { display: flex; flex-direction: column; gap: 2px; }
 .gd-dock-sub > * { margin-inline: 5px; }
 .gd-dock-sub-title { padding: 9px 10px 3px; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--gd-muted, #8a8f98); white-space: nowrap; }
