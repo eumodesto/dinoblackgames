@@ -20,6 +20,7 @@ import { getMpSettings } from "./mp-settings";
 import { MpError, mpCreatePayment, mpGetPayment, toSyncPayload, type MpPayment } from "./mp";
 import { findQuotedShipping, quoteShippingOptions } from "./shipping-quote";
 import { getSql } from "./sql";
+import { currentProductSlugs } from "./catalog";
 import { notifyLater } from "./notify";
 import { extendedStatusesSupported } from "./status-support";
 import { getStatusConfig } from "./order-status-config";
@@ -103,7 +104,14 @@ const itemsJson = (items: CartItemInput[]) => JSON.stringify(items.map(({ slug, 
 type QuoteLineServer = QuoteLine & { variantId?: string; weightGrams?: number };
 type QuoteRow = Omit<QuoteResponse, "shipping" | "lines"> & { lines: QuoteLineServer[] };
 
-export async function quote(items: CartItemInput[], cep: string | null, coupon: string | null, email: string | null, paymentMethod: string | null = null): Promise<QuoteResponse> {
+/** Carrinho guardado no navegador antes de um produto mudar de slug: troca pelo slug atual. */
+async function withCurrentSlugs(items: CartItemInput[]): Promise<CartItemInput[]> {
+  const moved = await currentProductSlugs([...new Set(items.map((i) => i.slug))]);
+  return moved.size ? items.map((i) => (moved.has(i.slug) ? { ...i, slug: moved.get(i.slug)! } : i)) : items;
+}
+
+export async function quote(rawItems: CartItemInput[], cep: string | null, coupon: string | null, email: string | null, paymentMethod: string | null = null): Promise<QuoteResponse> {
+  const items = await withCurrentSlugs(rawItems);
   const sql = await getSql();
   const [row] = await sql.query<{ quote_result: QuoteRow }>(
     "select checkout_quote($1::jsonb, $2, null, $3, $4) as quote_result",
@@ -129,7 +137,7 @@ export async function quote(items: CartItemInput[], cep: string | null, coupon: 
 
 // ---------------------------------------------------------------------------- pedido
 export async function createOrder(req: OrderRequest): Promise<OrderCreated> {
-  const items = parseItems(req.items);
+  const items = await withCurrentSlugs(parseItems(req.items));
   const customer = parseCustomer(req.customer);
   const address = parseAddress(req.address, customer.name, customer.phone);
   if (!req.acceptTerms) throw new CheckoutError("É preciso aceitar os termos de compra.");

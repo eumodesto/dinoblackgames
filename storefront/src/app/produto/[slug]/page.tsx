@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { ProductView } from "@/components/product/ProductView";
 import {
+  currentProductSlug,
   getProductBySlug,
   getRelatedProducts,
 } from "@/lib/server/catalog";
@@ -50,7 +51,12 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
   const { slug } = await params;
   const preview = await wantsPreview(searchParams);
   const product = await getProductBySlug(slug, { preview });
-  if (!product) notFound();
+  if (!product) {
+    // Endereço antigo (o slug mudou): redireciona de vez para o atual, mantendo a prévia do painel.
+    const moved = await currentProductSlug(slug);
+    if (moved && moved !== slug) permanentRedirect(`/produto/${encodeURIComponent(moved)}${preview ? "?preview=1" : ""}`);
+    notFound();
+  }
 
   const related = await getRelatedProducts(product.id, product.categorySlug);
   const relatedCards = related.map((p) => ({

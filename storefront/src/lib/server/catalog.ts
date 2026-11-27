@@ -382,6 +382,36 @@ export async function getFacetValues(): Promise<FacetValues> {
 // ---------------------------------------------------------------------------
 
 /** `preview: true` (só para quem está no painel) mostra também rascunhos e arquivados, exatamente como a página do cliente. */
+/**
+ * Slug atual de um endereço antigo (o slug mudou e o antigo ficou em product_slug_redirects).
+ * Antes da migration 25 a tabela não existe: sem redirecionamento.
+ */
+export async function currentProductSlug(oldSlug: string): Promise<string | null> {
+  try {
+    const sql = await getSql();
+    const [row] = await sql.query<{ slug: string }>(
+      "select p.slug from product_slug_redirects r join products p on p.id = r.product_id where r.old_slug = $1 limit 1", [oldSlug]);
+    return row?.slug ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Troca slugs antigos pelos atuais numa lista (ex.: carrinho salvo no navegador antes da troca). */
+export async function currentProductSlugs(slugs: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!slugs.length) return out;
+  try {
+    const sql = await getSql();
+    const rows = await sql.query<{ old_slug: string; slug: string }>(
+      "select r.old_slug, p.slug from product_slug_redirects r join products p on p.id = r.product_id where r.old_slug = any($1::text[])", [slugs]);
+    for (const r of rows) out.set(r.old_slug, r.slug);
+  } catch {
+    // tabela ainda não criada: nada a trocar
+  }
+  return out;
+}
+
 export async function getProductBySlug(slug: string, opts: { preview?: boolean } = {}): Promise<ProductDetail | null> {
   const sql = await getSql();
 
