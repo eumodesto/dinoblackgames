@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { AdminSelect } from "./AdminSelect";
 import type { OptionDef } from "./variant-form";
 import { optionCode } from "@/lib/catalog-normalize";
@@ -49,6 +49,54 @@ export function VariantOptionEditor({ option, takenCodes, presets, typed, onChan
   };
   const patchValue = (i: number, patch: Partial<OptionValueDef>) => onChange({ values: option.values.map((v, j) => (j === i ? { ...v, ...patch } : v)) });
   const removeValue = (i: number) => onChange({ values: option.values.filter((_, j) => j !== i) });
+
+  // Ordem dos valores = ordem na página do produto. Arrastar com o mouse (o valor inteiro) ou pela alça ⠿
+  // (toque), ou focar a alça e usar as setas.
+  const listRef = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<number | null>(null);
+  const moveValue = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= option.values.length) return;
+    const next = [...option.values];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
+    onChange({ values: next });
+  };
+  const focusGrip = (i: number) => requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>(`[data-grip="${i}"]`)?.focus());
+  const dragProps = (i: number) => ({
+    "data-vidx": i,
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("input, label, button:not([data-grip])")) return;
+      if (e.pointerType !== "mouse" && !t.closest("[data-grip]")) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setDrag(i);
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      if (drag === null) return;
+      const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-vidx]");
+      if (!el || !listRef.current?.contains(el)) return;
+      const to = Number(el.dataset.vidx);
+      if (to !== drag) { moveValue(drag, to); setDrag(to); }
+    },
+    onPointerUp: () => setDrag(null),
+    onPointerCancel: () => setDrag(null),
+  });
+  const gripKeys = (i: number) => (e: KeyboardEvent<HTMLButtonElement>) => {
+    const step = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const to = i + step;
+    if (to < 0 || to >= option.values.length) return;
+    moveValue(i, to);
+    focusGrip(to);
+  };
+  const grip = (i: number, name: string) => (
+    <button type="button" data-grip={i} aria-label={`Mover ${name} (use as setas)`} title="Arraste para mudar a ordem" onKeyDown={gripKeys(i)}
+      className="grid h-6 w-4 shrink-0 cursor-grab touch-none place-items-center rounded text-zinc-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-dino-red active:cursor-grabbing">
+      <svg aria-hidden viewBox="0 0 10 16" className="h-3.5 w-2.5" fill="currentColor"><circle cx="3" cy="3" r="1.3" /><circle cx="7" cy="3" r="1.3" /><circle cx="3" cy="8" r="1.3" /><circle cx="7" cy="8" r="1.3" /><circle cx="3" cy="13" r="1.3" /><circle cx="7" cy="13" r="1.3" /></svg>
+    </button>
+  );
 
   // Tipo: pronto (Cor, Memória RAM…), salvo pelo admin (saved:codigo) ou personalizado.
   const savedTypes = presets.types.filter((t) => !takenCodes.has(t.code));
@@ -110,9 +158,10 @@ export function VariantOptionEditor({ option, takenCodes, presets, typed, onChan
         <div className="sm:col-span-2 lg:col-span-1">
           <span className={label}>{isAddon ? "Adicionais e acréscimo" : "Valores"}</span>
           {isAddon ? (
-            <div className="mt-1 grid gap-1.5">
+            <div ref={listRef} className="mt-1 grid gap-1.5">
               {option.values.map((v, i) => (
-                <div key={i} className="grid grid-cols-[1fr_120px_auto] items-center gap-2">
+                <div key={i} {...dragProps(i)} className={`grid grid-cols-[auto_1fr_120px_auto] items-center gap-2 rounded-lg transition ${drag === i ? "bg-zinc-800/80 ring-1 ring-dino-red" : ""}`}>
+                  {grip(i, v.label || `adicional ${i + 1}`)}
                   <input aria-label={`Nome do adicional ${i + 1}`} className={cell} value={v.label} onChange={(e) => patchValue(i, { label: e.target.value })} />
                   <label className="relative block">
                     <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-zinc-500">+ R$</span>
@@ -123,14 +172,16 @@ export function VariantOptionEditor({ option, takenCodes, presets, typed, onChan
               ))}
               <input className={cell} value={option.draft} placeholder={option.values.length ? "Adicionar outro e pressionar Enter" : "Ex.: Controle extra (Enter para adicionar)"} onChange={(e) => onChange({ draft: e.target.value })}
                 onKeyDown={(e) => { if (e.key === "Enter" && option.draft.trim()) { e.preventDefault(); addValue({ label: option.draft, price: 0 }); } }} />
-              <p className="text-[11px] text-zinc-500">Deixe o acréscimo vazio para um adicional grátis (ex.: brinde).</p>
+              <p className="text-[11px] text-zinc-500">Deixe o acréscimo vazio para um adicional grátis (ex.: brinde). Arraste pela alça para definir a ordem na loja.</p>
             </div>
           ) : (
-            <div className="gd-chips mt-1">
+            <>
+            <div ref={listRef} className="gd-chips mt-1">
               {option.values.map((v, i) => {
                 const sw = isColor ? swatchOf(v) : null;
                 return (
-                  <span key={v.label} className="gd-chip">
+                  <span key={v.label} {...dragProps(i)} className={`gd-chip cursor-grab select-none active:cursor-grabbing ${drag === i ? "opacity-60 ring-1 ring-dino-red" : ""}`}>
+                    {grip(i, v.label)}
                     {isColor && typed && (
                       <label title="Escolher a cor exata" className="relative inline-block h-3.5 w-3.5 cursor-pointer overflow-hidden rounded-full border border-white/25" style={{ background: sw ?? "transparent" }}>
                         <input type="color" aria-label={`Cor exata de ${v.label}`} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" value={isHex(v.swatch) ? v.swatch : "#888888"} onChange={(e) => patchValue(i, { swatch: e.target.value })} />
@@ -145,6 +196,8 @@ export function VariantOptionEditor({ option, takenCodes, presets, typed, onChan
               <input className="gd-bare text-sm text-white" value={option.draft} placeholder={option.values.length ? "Adicionar outro valor" : "Digite o valor e pressione Enter"} onChange={(e) => onChange({ draft: e.target.value })}
                 onKeyDown={(e) => { if ((e.key === "Enter" || e.key === ",") && option.draft.trim()) { e.preventDefault(); addValue({ label: option.draft }); } }} />
             </div>
+            {option.values.length > 1 && <p className="mt-1 text-[11px] text-zinc-500">Arraste os valores para definir a ordem em que aparecem na loja.</p>}
+            </>
           )}
         </div>
 
