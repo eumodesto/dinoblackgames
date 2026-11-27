@@ -124,11 +124,11 @@ export async function notifyOrderEvent(event: StoreEvent, orderNumber: string, e
 }
 
 /** Reenvia um e-mail específico ao cliente (botão do painel), sem acionar webhooks nem avisar a equipe. */
-export async function resendCustomerEmail(orderNumber: string, template: string): Promise<"sent" | "no_email" | "not_found" | "not_configured" | "disabled"> {
+export async function resendCustomerEmail(orderNumber: string, template: string, opts: { subject?: string } = {}): Promise<"sent" | "no_email" | "not_found" | "not_configured" | "disabled"> {
   const snapshot = await loadSnapshot(orderNumber);
   if (!snapshot) return "not_found";
   if (!snapshot.email) return "no_email";
-  const result = await sendTransactionalEmail({ to: snapshot.email, template, variables: await variablesFor(snapshot, {}), items: snapshot.items, totals: snapshot.totals });
+  const result = await sendTransactionalEmail({ to: snapshot.email, template, variables: await variablesFor(snapshot, {}), items: snapshot.items, totals: snapshot.totals, subject: opts.subject });
   return result.sent ? "sent" : result.reason === "disabled" ? "disabled" : "not_configured";
 }
 

@@ -689,7 +689,8 @@ export async function getAdminOrderDetail(orderId: string): Promise<AdminOrderDe
   const [items, payments, shipments, events, returns] = await Promise.all([
     sql.query<Record<string, unknown>>(
       `select oi.*, p.name as product_name, p.slug as product_slug, v.sku as variant_sku,
-              u.serial as serial_number, u.status as unit_status
+              u.serial as serial_number, u.status as unit_status,
+              (select m.url from product_media m where m.product_id = oi.product_id and m.kind = 'image' order by m.position limit 1) as product_image
        from order_items oi
        left join products p on p.id = oi.product_id
        left join product_variants v on v.id = oi.variant_id
@@ -698,7 +699,7 @@ export async function getAdminOrderDetail(orderId: string): Promise<AdminOrderDe
       [orderId],
     ),
     sql.query<Record<string, unknown>>(
-      "select id, method, status, amount, installments, provider, provider_ref, status_detail, pix_expires_at, paid_at, created_at, updated_at from payments where order_id = $1::uuid order by created_at desc",
+      "select id, method, status, amount, installments, provider, provider_ref, status_detail, provider_data ->> 'methodId' as method_id, pix_expires_at, paid_at, created_at, updated_at from payments where order_id = $1::uuid order by created_at desc",
       [orderId],
     ),
     sql.query<Record<string, unknown>>(

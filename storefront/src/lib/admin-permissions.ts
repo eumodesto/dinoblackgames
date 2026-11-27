@@ -8,7 +8,7 @@ export const ROLE_HINT: Record<AdminRole, string> = {
 };
 
 export const PERMISSIONS = [
-  { key: "orders", label: "Pedidos", hint: "Ver pedidos, mudar status, envios, trocas e estornos" },
+  { key: "orders", label: "Pedidos e clientes", hint: "Ver pedidos, mudar status, envios, trocas e estornos; gerenciar clientes" },
   { key: "products", label: "Produtos e estoque", hint: "Cadastrar, editar, publicar produtos e tags; galeria de imagens" },
   { key: "categories", label: "Categorias", hint: "Organizar o catálogo e a navegação" },
   { key: "coupons", label: "Cupons", hint: "Criar e editar cupons de desconto" },
@@ -30,6 +30,8 @@ export function requiredPermission(pathname: string): Permission | "users" | nul
     [/^\/api\/admin\/users(\/|$)/, "users"],
     [/^\/admin\/pedidos(\/|$)/, "orders"],
     [/^\/api\/admin\/orders(\/|$)/, "orders"],
+    [/^\/admin\/clientes(\/|$)/, "orders"],
+    [/^\/api\/admin\/customers(\/|$)/, "orders"],
     [/^\/admin\/(produtos|estoque|tags|galeria)(\/|$)/, "products"],
     [/^\/api\/admin\/(products|tags|uploads)(\/|$)/, "products"],
     // A lista da Galeria (só leitura) serve ao seletor de imagens de qualquer tela; editar e excluir exigem Produtos.
@@ -39,7 +41,7 @@ export function requiredPermission(pathname: string): Permission | "users" | nul
     [/^\/admin\/cupons(\/|$)/, "coupons"],
     [/^\/api\/admin\/coupons(\/|$)/, "coupons"],
     [/^\/admin\/(configuracoes|design-system)(\/|$)/, "settings"],
-    [/^\/api\/admin\/(email|webhooks|mercadopago|tracking)(\/|$)/, "settings"],
+    [/^\/api\/admin\/(email|webhooks|mercadopago|tracking|order-statuses)(\/|$)/, "settings"],
   ];
   return rules.find(([re]) => re.test(p))?.[1] ?? null;
 }
