@@ -4,8 +4,8 @@ import { EXTENDED_STATUSES, ORDER_TRANSITIONS, isOrderStatus, statusLabel } from
 import { STATUS_EVENT } from "@/lib/store-events";
 import { notifyLater } from "./notify";
 import { extendedStatusesSupported } from "./status-support";
-import { optionTypesSupported, variantExtrasSupported } from "./variant-support";
-import { isDisplay, type OptionDisplay } from "@/lib/variant-options";
+import { mediaOptionSupported, optionTypesSupported, variantExtrasSupported } from "./variant-support";
+import { isDisplay, resolveImageOption, type OptionDisplay } from "@/lib/variant-options";
 
 // ---------------------------------------------------------------------------
 // Types shared between storefront pages and the data layer
@@ -51,7 +51,8 @@ export type HeroSlide = {
   image: string;
 };
 
-export type GalleryImage = { src: string; alt: string; position?: string };
+/** `optionValue`: valor da opção de fotos ao qual a foto pertence ("Rosa"); ausente = compartilhada. */
+export type GalleryImage = { src: string; alt: string; position?: string; optionValue?: string | null };
 
 export type OptionValue = { label: string; available: boolean; swatch?: string | null; price?: number };
 export type ProductOption = { id: string; name: string; display?: OptionDisplay; values: OptionValue[] };
@@ -100,6 +101,8 @@ export type ProductDetail = {
   warrantyText: string | null;
   maxInstallments: number;
   gallery: GalleryImage[];
+  /** Código da opção que comanda as fotos (ex.: "color"); null = galeria única. */
+  imageOption: string | null;
   options: ProductOption[];
   highlights: Highlight[];
   specs: SpecGroup[];
@@ -392,7 +395,7 @@ export async function getProductBySlug(slug: string, opts: { preview?: boolean }
     badge: string | null; sold_count: number; rating: string | number | null;
     warranty_months: number; warranty_text: string | null;
     highlights: Highlight[]; specs: SpecGroup[]; in_box: string[]; faq: Faq[];
-    category_id: string; video_url: string | null;
+    category_id: string; video_url: string | null; image_option?: string | null;
   }>(
     opts.preview ? "select * from products where slug = $1" : "select * from products where slug = $1 and status = 'published'",
     [slug],
@@ -404,8 +407,9 @@ export async function getProductBySlug(slug: string, opts: { preview?: boolean }
     [product.category_id],
   );
 
-  const media = await sql.query<{ url: string; alt: string; crop: string | null }>(
-    "select url, alt, crop from product_media where product_id = $1 order by position",
+  const mediaOptions = await mediaOptionSupported();
+  const media = await sql.query<{ url: string; alt: string; crop: string | null; option_value?: string | null }>(
+    `select url, alt, crop${mediaOptions ? ", option_value" : ""} from product_media where product_id = $1 order by position`,
     [product.id],
   );
 
@@ -487,7 +491,8 @@ export async function getProductBySlug(slug: string, opts: { preview?: boolean }
     warrantyMonths: product.warranty_months,
     warrantyText: product.warranty_text,
     maxInstallments: maxInstallments[0]?.m ?? 10,
-    gallery: media.map((m) => ({ src: m.url, alt: m.alt, position: m.crop ?? undefined })),
+    gallery: media.map((m) => ({ src: m.url, alt: m.alt, position: m.crop ?? undefined, ...(m.option_value ? { optionValue: m.option_value } : {}) })),
+    imageOption: mediaOptions ? resolveImageOption(product.image_option ?? null, options) : null,
     options,
     highlights: product.highlights ?? [],
     specs: product.specs ?? [],
@@ -943,3 +948,4 @@ export async function getAdminCategoryOptions(): Promise<{ id: string; slug: str
      ) select id, slug, label from t order by ord`,
   );
 }
+

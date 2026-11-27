@@ -47,6 +47,9 @@ export type BuyBoxProduct = {
   options: ProductOption[];
   /** Uma entrada por variação vendável (preço e estoque próprios). */
   variants?: { options: Record<string, string>; price: number; compareAt: number | null; available: number; cashPrice?: number | null; image?: string | null }[];
+  /** Opção que comanda as fotos (ex.: "color") e a capa de cada valor dela, para a galeria e o carrinho. */
+  imageOption?: string | null;
+  coverByValue?: Record<string, string>;
 };
 
 function Stars({ value }: { value: number }) {
@@ -128,7 +131,11 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
   const cashOff = cashPrice ? Math.round((1 - cashPrice / price) * 100) : 0;
   const available = variant ? variant.available : product.available;
   // A variação escolhida define a foto principal da galeria.
-  const { setImage } = useVariantImage();
+  const { setImage, setPhotoValue } = useVariantImage();
+  // Galeria por cor: avisa a galeria qual valor da opção de fotos está escolhido.
+  const photoValue = product.imageOption ? selected[product.imageOption] ?? null : null;
+  useEffect(() => { setPhotoValue(photoValue); }, [photoValue, setPhotoValue]);
+  const photoCover = photoValue ? product.coverByValue?.[photoValue] ?? null : null;
   const variantImage = variant?.image ?? null;
   useEffect(() => { setImage(variantImage); }, [variantImage, setImage]);
   const soldOut = available === 0;
@@ -191,7 +198,7 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
       name: product.name,
       price: price,
       compareAt: compareAt,
-      image: variantImage ?? product.image,
+      image: variantImage ?? photoCover ?? product.image,
     };
     // Cor, armazenamento e condição seguem nos campos de sempre; as demais opções (RAM, edição, voltagem…) vão em `options`.
     const extra = Object.fromEntries(Object.entries(selected).filter(([k]) => k !== "color" && k !== "storage" && k !== "condition"));

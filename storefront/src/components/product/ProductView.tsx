@@ -85,6 +85,11 @@ export function ProductView({ product, relatedCards = [], preview = false, draft
     maxInstallments: product.maxInstallments,
     options: product.options,
     variants: product.variants,
+    imageOption: product.imageOption,
+    // Capa de cada cor = a primeira foto dela na galeria.
+    coverByValue: Object.fromEntries(
+      product.gallery.flatMap((g) => (g.optionValue ? [[g.optionValue, g.src] as const] : [])).reverse(),
+    ),
   };
 
 

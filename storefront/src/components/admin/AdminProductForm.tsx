@@ -9,13 +9,14 @@ import { ProductHighlightsSection, defaultUsage, emptyHighlight, emptyHighlights
 import { normalizeTags, optionCode, parseSpecsText, parseVideoUrl, specsToText } from "@/lib/catalog-normalize";
 import type { ProductDetail } from "@/lib/server/catalog";
 import { ProductPreview } from "./ProductPreview";
-import { emptyPresets, isDisplay, presetByCode, presetByName, type OptionValueDef, type SavedPresets } from "@/lib/variant-options";
+import { emptyPresets, isColorOption, isDisplay, presetByCode, presetByName, resolveImageOption, type OptionValueDef, type SavedPresets } from "@/lib/variant-options";
+import { swatchOf } from "./VariantOptionEditor";
 import { VariantOptionEditor } from "./VariantOptionEditor";
 import { VariantMatrix } from "./VariantMatrix";
 import { combinable, combine, emptyVariant, variantKey, type OptionDef, type VariantRow } from "./variant-form";
 
 type Meta = { categories: { id: string; name: string }[]; locations: { id: string; name: string }[]; tags: string[] };
-type Media = { url: string; alt: string; width?: number | null; height?: number | null; bytes?: number | null };
+type Media = { url: string; alt: string; width?: number | null; height?: number | null; bytes?: number | null; optionValue?: string };
 
 const TYPES = [
   ["console", "Console"], ["jogo", "Jogo"], ["acessorio", "Acessório"], ["gift", "Gift Card"], ["hardware", "Hardware"],
@@ -54,11 +55,15 @@ export function AdminProductForm({ productId }: { productId?: string }) {
   const [specsText, setSpecsText] = useState("");
   const [faq, setFaq] = useState<{ q: string; a: string }[]>([]);
   const [previewOpen, setPreviewOpen] = useState(false);
+  // Galeria por cor (migration 22): opção que comanda as fotos ("" = automático/Cor, "-" = nenhuma) e a aba aberta.
+  const [mediaOptions, setMediaOptions] = useState(false);
+  const [imageOption, setImageOption] = useState("");
+  const [photoTab, setPhotoTab] = useState("all");
   // Dados salvos que o formulário não edita (endereço, destaques do produto, vendidos, nota): só para a prévia.
   const [saved, setSaved] = useState<{ slug: string; highlights: ProductDetail["highlights"]; soldCount: number; rating: number | null } | null>(null);
 
   useEffect(() => {
-    fetch("/api/admin/products").then((r) => r.json()).then((data) => { setMeta({ categories: data.categories ?? [], locations: data.locations ?? [], tags: data.tags ?? [] }); setExtras(Boolean(data.variantExtras)); setTyped(Boolean(data.optionTypes)); if (!productId && data.highlightUsage) setUsage(data.highlightUsage); }).catch(() => setMessage("Não foi possível carregar categorias."));
+    fetch("/api/admin/products").then((r) => r.json()).then((data) => { setMeta({ categories: data.categories ?? [], locations: data.locations ?? [], tags: data.tags ?? [] }); setExtras(Boolean(data.variantExtras)); setTyped(Boolean(data.optionTypes)); setMediaOptions(Boolean(data.mediaOptions)); if (!productId && data.highlightUsage) setUsage(data.highlightUsage); }).catch(() => setMessage("Não foi possível carregar categorias."));
     fetch("/api/admin/products/presets").then((r) => (r.ok ? r.json() : null)).then((data) => { if (data?.presets) setPresets(data.presets); }).catch(() => {});
     if (!productId) return;
     fetch(`/api/admin/products/${productId}`).then((r) => r.json()).then((data) => {
@@ -81,7 +86,8 @@ export function AdminProductForm({ productId }: { productId?: string }) {
       setInBoxText(((p.in_box ?? []) as string[]).join("\n"));
       setSpecsText(specsToText(p.specs));
       setFaq(((p.faq ?? []) as { q: string; a: string }[]).map((f) => ({ q: f.q, a: f.a })));
-      setMedia((data.media ?? []).map((m: Media) => ({ url: m.url, alt: m.alt, width: m.width, height: m.height, bytes: m.bytes })));
+      setMedia((data.media ?? []).map((m: Media & { option_value?: string | null }) => ({ url: m.url, alt: m.alt, width: m.width, height: m.height, bytes: m.bytes, ...(m.option_value ? { optionValue: m.option_value } : {}) })));
+      setImageOption(typeof p.image_option === "string" ? p.image_option : "");
       setTags(data.tags ?? []);
       setOptions((data.options ?? []).map((o: { code: string; name: string; display?: string; values: (string | OptionValueDef)[] }) => ({
         code: o.code, name: o.name, draft: "", custom: !presetByName(o.name),
@@ -113,8 +119,25 @@ export function AdminProductForm({ productId }: { productId?: string }) {
     setUploading(false);
     if (fileRef.current) fileRef.current.value = "";
     if (!response.ok) return setMessage(data.error ?? "Falha no envio das imagens.");
-    setMedia((current) => [...current, ...data.files]);
+    setMedia((current) => [...current, ...tagNew(data.files as Media[])]);
   }
+  // ---- galeria por cor: qual opção comanda as fotos, seus valores e a aba aberta
+  const photoAxis = useMemo(() => {
+    const usable = options.filter((o) => o.name.trim() && o.values.length).map((o) => ({ id: o.code || optionCode(o.name), name: o.name.trim(), display: o.display, values: o.values }));
+    const choices = usable.filter((o) => o.display !== "multiselect" && o.values.length > 1);
+    const id = mediaOptions ? resolveImageOption(imageOption || null, usable) : null;
+    const axis = usable.find((o) => o.id === id);
+    const auto = mediaOptions ? resolveImageOption(null, usable) : null;
+    return { id: axis ? axis.id : null, name: axis?.name ?? "", values: axis?.values ?? [], isColor: axis ? isColorOption(axis.id, axis.name) : false, choices, autoName: usable.find((o) => o.id === auto)?.name ?? null };
+  }, [options, mediaOptions, imageOption]);
+  const photoValues = photoAxis.values.map((v) => v.label);
+  const ownsPhoto = (m: Media) => Boolean(m.optionValue && photoValues.includes(m.optionValue));
+  const tab = photoAxis.id && (photoTab === "shared" || photoValues.includes(photoTab)) ? photoTab : "all";
+  const tabValue = tab !== "all" && tab !== "shared" ? tab : undefined;
+  /** Fotos novas entram na cor da aba aberta (em "Todas" e "Compartilhadas", ficam compartilhadas). */
+  const tagNew = (items: Media[]): Media[] => (tabValue ? items.map((m) => ({ ...m, optionValue: tabValue })) : items);
+  const showsPhoto = (m: Media) => tab === "all" || (tab === "shared" ? !ownsPhoto(m) : m.optionValue === tab);
+
   // Arrastar para reordenar: a capa (1ª) fica fixa; as demais trocam de lugar entre si. Troca de capa só pelo botão "Capa".
   const galleryRef = useRef<HTMLUListElement>(null);
   const [imgDrag, setImgDrag] = useState<number | null>(null);
@@ -142,7 +165,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
   function addUrl() {
     const url = urlDraft.trim();
     if (!/^https?:\/\//i.test(url)) return setMessage("Cole um link de imagem que comece com https://");
-    setMedia((current) => [...current, { url, alt: form.name ?? "" }]); setUrlDraft(""); setMessage("");
+    setMedia((current) => [...current, ...tagNew([{ url, alt: form.name ?? "" }])]); setUrlDraft(""); setMessage("");
   }
 
   // ---- tags
@@ -221,7 +244,8 @@ export function AdminProductForm({ productId }: { productId?: string }) {
       soldCount: saved?.soldCount ?? 0, rating: saved?.rating ?? null,
       warrantyMonths: num(form.warrantyMonths) || 12, warrantyText: form.warrantyText?.trim() || null,
       maxInstallments: Math.max(1, ...rows.map((r) => r.maxInstallments)),
-      gallery: media.map((m) => ({ src: m.url, alt: m.alt || form.name || "" })),
+      gallery: media.map((m) => ({ src: m.url, alt: m.alt || form.name || "", ...(photoAxis.id && m.optionValue && photoAxis.values.some((v) => v.label === m.optionValue) ? { optionValue: m.optionValue } : {}) })),
+      imageOption: photoAxis.id,
       options: usable.map((o) => {
         const code = o.code || optionCode(o.name);
         const addon = typed && o.display === "multiselect";
@@ -239,7 +263,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
       unit: null, facets: {}, videoUrl: form.videoUrl?.trim() || null,
       variants: rows.map((r) => ({ options: r.options, price: r.price, compareAt: r.compareAt, available: r.available, cashPrice: r.cashPrice, image: r.image })),
     };
-  }, [previewOpen, variants, options, form, media, specsText, inBoxText, faq, meta.categories, saved, extras, typed, productId]);
+  }, [previewOpen, variants, options, form, media, specsText, inBoxText, faq, meta.categories, saved, extras, typed, productId, photoAxis]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setMessage("");
@@ -248,7 +272,10 @@ export function AdminProductForm({ productId }: { productId?: string }) {
       values: typed ? values.map((v) => ({ label: v.label, swatch: v.swatch ?? null, price: display === "multiselect" ? v.price ?? 0 : 0 })) : values.map((v) => v.label),
     }));
     const body = {
-      ...form, productType: type, tags, media, options: usableOptions, locationId: form.locationId || undefined,
+      ...form, productType: type, tags, options: usableOptions,
+      // Cor da foto só vale se ainda for um valor da opção de fotos; sem opção de fotos, guarda como está.
+      media: media.map((m) => ({ ...m, optionValue: !photoAxis.id || ownsPhoto(m) ? m.optionValue : undefined })),
+      ...(mediaOptions ? { imageOption } : {}), locationId: form.locationId || undefined,
       // A foto da variação só vale se ainda está na galeria do produto.
       variants: variants.map((v) => ({ id: v.id, sku: v.sku, options: v.options, price: v.price, compareAt: v.compareAt, stock: v.stock, minStock: v.minStock, maxInstallments: v.maxInstallments, ...(extras ? { cashPrice: v.cashPrice, imageUrl: media.some((m) => m.url === v.imageUrl) ? v.imageUrl : "" } : {}) })),
       homeHighlights: { hero: { ...highlights.hero }, flash: { ...highlights.flash, endsAt: localInputToIso(highlights.flash.endsAt) } },
@@ -283,8 +310,46 @@ export function AdminProductForm({ productId }: { productId?: string }) {
 
     <div className={card}>
       <div><h2 className="font-bold text-white">Imagens</h2><p className="mt-1 text-xs text-zinc-500">A primeira é a capa e fica fixa; arraste as demais para definir a ordem (ou use “Capa” para trocar a capa). As imagens são reduzidas e convertidas para WebP automaticamente, com nome otimizado para buscas.</p></div>
+      {mediaOptions && photoAxis.choices.length > 0 && (
+        <div className="grid gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className={label}>Fotos por</span>
+            <div className="w-full max-w-[260px]"><AdminSelect
+              value={imageOption}
+              onValueChange={(v) => { setImageOption(v); setPhotoTab("all"); }}
+              aria-label="Opção que comanda as fotos"
+              options={[
+                { value: "", label: photoAxis.autoName ? `Automático (${photoAxis.autoName})` : "Automático (nenhuma)" },
+                ...photoAxis.choices.map((c) => ({ value: c.id, label: c.name })),
+                { value: "-", label: "Nenhuma (galeria única)" },
+              ]}
+            /></div>
+            <p className="text-[11px] leading-4 text-zinc-500">{photoAxis.id ? `Cada ${photoAxis.name.toLowerCase()} tem as próprias fotos; as compartilhadas aparecem em todas, depois das fotos da escolhida.` : "Todas as fotos aparecem para qualquer escolha."}</p>
+          </div>
+          {photoAxis.id && (
+            <div role="tablist" aria-label={`Fotos por ${photoAxis.name}`} className="flex flex-wrap gap-1.5">
+              {[
+                { key: "all", text: "Todas", count: media.length, swatch: null as string | null },
+                { key: "shared", text: "Compartilhadas", count: media.filter((m) => !ownsPhoto(m)).length, swatch: null as string | null },
+                ...photoAxis.values.map((v) => ({ key: v.label, text: v.label, count: media.filter((m) => m.optionValue === v.label).length, swatch: photoAxis.isColor ? swatchOf(v) : null })),
+              ].map((t) => {
+                const empty = t.key !== "all" && t.key !== "shared" && t.count === 0;
+                return (
+                  <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setPhotoTab(t.key)} title={empty ? `${t.text}: ainda sem fotos` : undefined}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition ${tab === t.key ? "border-dino-red bg-dino-red text-white" : "border-zinc-700 text-zinc-300 hover:border-zinc-500 hover:text-white"}`}>
+                    {t.swatch && <span aria-hidden className="h-3.5 w-3.5 rounded-full border border-white/30" style={{ background: t.swatch }} />}
+                    {t.text}
+                    <span className={`rounded-full px-1.5 text-[10px] ${empty ? "bg-amber-400/20 text-amber-300" : tab === t.key ? "bg-white/20" : "bg-zinc-800 text-zinc-400"}`}>{empty ? "sem fotos" : t.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {tabValue && <p className="text-[11px] text-zinc-400">Fotos enviadas, coladas ou escolhidas da galeria agora entram em <strong className="text-white">{tabValue}</strong>. A primeira foto de {tabValue} é a capa dessa {photoAxis.name.toLowerCase()} na loja e no carrinho.</p>}
+        </div>
+      )}
       {media.length > 0 && <ul ref={galleryRef} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
-        {media.map((m, i) => <li key={`${m.url}-${i}`} {...imgDragProps(i)} className={`min-w-0 rounded-xl border bg-zinc-950 p-2 transition ${i === 0 ? "border-dino-red/50" : "cursor-grab select-none border-zinc-800 active:cursor-grabbing"} ${imgDrag === i ? "scale-[0.97] !border-dino-red opacity-70" : ""}`}>
+        {media.map((m, i) => !showsPhoto(m) ? null : <li key={`${m.url}-${i}`} {...imgDragProps(i)} className={`min-w-0 rounded-xl border bg-zinc-950 p-2 transition ${i === 0 ? "border-dino-red/50" : "cursor-grab select-none border-zinc-800 active:cursor-grabbing"} ${imgDrag === i ? "scale-[0.97] !border-dino-red opacity-70" : ""}`}>
           <div className="relative aspect-square overflow-hidden rounded-lg bg-zinc-900">
             {/* eslint-disable-next-line @next/next/no-img-element -- pré-visualização no admin */}
             <img src={m.url} alt={m.alt} draggable={false} className="pointer-events-none h-full w-full object-contain" />
@@ -296,6 +361,13 @@ export function AdminProductForm({ productId }: { productId?: string }) {
               </button>
             )}
           </div>
+          {photoAxis.id && (
+            <select aria-label={`${photoAxis.name} da imagem ${i + 1}`} className={`${cell} mt-2 text-xs`} value={ownsPhoto(m) ? m.optionValue : ""}
+              onChange={(e) => setMedia((c) => c.map((x, j) => (j === i ? { ...x, optionValue: e.target.value || undefined } : x)))}>
+              <option value="">Todas (compartilhada)</option>
+              {photoValues.map((v) => <option key={v} value={v}>{v}</option>)}
+            </select>
+          )}
           <input aria-label={`Texto alternativo da imagem ${i + 1}`} className={`${cell} mt-2 text-xs`} value={m.alt} placeholder="Texto alternativo" onChange={(e) => setMedia((c) => c.map((x, j) => (j === i ? { ...x, alt: e.target.value } : x)))} />
           <div className="mt-2 grid grid-cols-[1fr_1.6fr_1fr_1fr] gap-1">
             <button type="button" className={`${ghost} !px-0`} disabled={i <= 1} onClick={() => move(i, i - 1)} aria-label="Mover para antes">◀</button>
@@ -311,7 +383,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
         onDrop={(e) => { e.preventDefault(); setDragging(false); upload(e.dataTransfer.files); }}
         className={`grid place-items-center gap-1 rounded-xl border-2 border-dashed px-4 py-6 text-center text-sm transition ${dragging ? "border-dino-red bg-dino-red/10 text-white" : "border-zinc-700 text-zinc-400"}`}
       >
-        <span>{uploading ? "Enviando..." : "Arraste as imagens aqui ou use o botão abaixo (JPG, PNG, WebP · até 4 MB cada)"}</span>
+        <span>{uploading ? "Enviando..." : `Arraste as imagens aqui ou use o botão abaixo (JPG, PNG, WebP · até 4 MB cada)${tabValue ? ` · entram em ${tabValue}` : ""}`}</span>
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => upload(e.target.files)} />
@@ -324,7 +396,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
         multiple
         open={picking}
         onClose={() => setPicking(false)}
-        onPick={(items) => setMedia((current) => [...current, ...items.filter((it) => !current.some((m) => m.url === it.url)).map((it) => ({ url: it.url, alt: it.alt || form.name || "", width: it.width, height: it.height }))])}
+        onPick={(items) => setMedia((current) => [...current, ...tagNew(items.filter((it) => !current.some((m) => m.url === it.url)).map((it) => ({ url: it.url, alt: it.alt || form.name || "", width: it.width, height: it.height })))])}
       />
     </div>
 

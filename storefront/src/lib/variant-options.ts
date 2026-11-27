@@ -94,3 +94,23 @@ export function colorSwatch(name: string): string | null {
   if (found.length === 1) return found[0];
   return `linear-gradient(135deg, ${found[0]} 50%, ${found[1]} 50%)`;
 }
+
+/**
+ * Opção que comanda as fotos (galeria por cor): a escolhida no painel; sem escolha, a Cor (se o produto tiver);
+ * "-" = nenhuma. Só opções que o cliente escolhe e com mais de um valor; adicionais nunca comandam fotos.
+ * `id` = código da opção (como na loja).
+ */
+export function resolveImageOption(saved: string | null, options: { id: string; name: string; display?: string; values: unknown[] }[]): string | null {
+  const choosable = options.filter((o) => o.display !== "multiselect" && o.values.length > 1);
+  if (saved === "-") return null;
+  if (saved && choosable.some((o) => o.id === saved)) return saved;
+  return choosable.find((o) => isColorOption(o.id, o.name))?.id ?? null;
+}
+
+/** Fotos para o valor escolhido da opção de fotos: as daquele valor primeiro, depois as compartilhadas (sem valor). */
+export function photosFor<T extends { optionValue?: string | null }>(gallery: T[], value: string | null | undefined): T[] {
+  if (!value) return gallery;
+  const own = gallery.filter((g) => g.optionValue === value);
+  const shared = gallery.filter((g) => !g.optionValue);
+  return own.length || shared.length ? [...own, ...shared] : gallery;
+}

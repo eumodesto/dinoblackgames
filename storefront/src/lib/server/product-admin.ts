@@ -3,7 +3,7 @@ import { CheckoutError } from "./checkout";
 import { getSql } from "./sql";
 import { normalizeTags, parseSpecsText, parseVideoUrl, slugify } from "../catalog-normalize";
 import { applyProductHighlights, prepareProductHighlights } from "./highlights";
-import { optionTypesSupported, variantExtrasSupported } from "./variant-support";
+import { mediaOptionSupported, optionTypesSupported, variantExtrasSupported } from "./variant-support";
 import { isDisplay, isHex, type OptionDisplay } from "../variant-options";
 
 export const PRODUCT_TYPES = ["console", "jogo", "acessorio", "pc", "notebook", "periferico", "retro", "gift", "hardware"] as const;
@@ -131,8 +131,13 @@ export async function saveAdminProduct(body: Record<string, unknown>, id?: strin
     const entry = (m ?? {}) as Record<string, unknown>;
     const url = text(entry.url);
     if (!/^https?:\/\//i.test(url)) throw new CheckoutError("Link de imagem inválido.");
-    return { url, alt: text(entry.alt) || name, width: Number(entry.width) || null, height: Number(entry.height) || null, bytes: Number(entry.bytes) || null };
+    // Valor da opção de fotos ao qual a foto pertence ("Rosa"); vazio = compartilhada (vale para todos).
+    const optionValue = text(entry.optionValue).slice(0, 80);
+    return { url, alt: text(entry.alt) || name, width: Number(entry.width) || null, height: Number(entry.height) || null, bytes: Number(entry.bytes) || null, ...(optionValue ? { optionValue } : {}) };
   });
+  // Opção que comanda as fotos: "" = automático (Cor), "-" = nenhuma, ou o código de uma opção do produto.
+  const imageOptionRaw = text(body.imageOption);
+  const imageOption = imageOptionRaw === "-" || options.some((o) => o.code === imageOptionRaw) ? imageOptionRaw : "";
 
   const tags = normalizeTags(Array.isArray(body.tags) ? body.tags.map((t) => text(t)) : [], new Map(), { name }, 12);
   const highlightOps = await prepareProductHighlights(id ?? null, body.homeHighlights); // valida antes de gravar
@@ -151,6 +156,7 @@ export async function saveAdminProduct(body: Record<string, unknown>, id?: strin
       ? body.faq.map((f) => ({ q: text((f as Record<string, unknown>)?.q).slice(0, 200), a: text((f as Record<string, unknown>)?.a).slice(0, 1000) })).filter((f) => f.q && f.a).slice(0, 30)
       : undefined,
     tags, media, options, variants, locationId: text(body.locationId) || undefined,
+    ...((await mediaOptionSupported()) ? { imageOption } : {}),
   };
   const sql = await getSql();
   const [row] = await sql.query<{ saved: { id: string; sku: string; slug: string } }>("select save_product($1::jsonb) as saved", [JSON.stringify(payload)]);
@@ -179,7 +185,8 @@ export async function duplicateAdminProduct(id: string): Promise<{ id: string; s
     highlights: product.highlights ?? [], specs: product.specs ?? [], inBox: product.in_box ?? [], faq: product.faq ?? [],
     seoTitle: product.seo_title ?? "", seoDescription: product.seo_description ?? "", videoUrl: product.video_url ?? "",
     tags,
-    media: (media as { url: string; alt: string; width: number | null; height: number | null; bytes: number | null }[]).map((m) => ({ url: m.url, alt: m.alt, width: m.width, height: m.height, bytes: m.bytes })),
+    media: (media as { url: string; alt: string; width: number | null; height: number | null; bytes: number | null; option_value?: string | null }[]).map((m) => ({ url: m.url, alt: m.alt, width: m.width, height: m.height, bytes: m.bytes, ...(m.option_value ? { optionValue: m.option_value } : {}) })),
+    ...(data.mediaOptions ? { imageOption: product.image_option ?? "" } : {}),
     options: (options as { code: string; name: string; display: string; values: { label: string; swatch?: string | null; price?: string | number }[] }[]).map((o, i) => ({
       code: o.code, name: o.name, display: o.display, position: i,
       // Sem a migration 21 o save_product só entende texto.
@@ -204,16 +211,16 @@ export async function loadAdminProduct(id: string) {
     [id],
   );
   if (!product) return null;
-  const [extras, typed] = await Promise.all([variantExtrasSupported(), optionTypesSupported()]);
+  const [extras, typed, mediaOptions] = await Promise.all([variantExtrasSupported(), optionTypesSupported(), mediaOptionSupported()]);
   const optionsSql = typed
     ? "select o.code, o.name, o.display, coalesce((select jsonb_agg(jsonb_build_object('label', v.label, 'swatch', v.swatch, 'price', v.price_delta) order by v.position) from product_option_values v where v.option_id = o.id), '[]'::jsonb) as values from product_options o where o.product_id = $1::uuid order by o.position"
     : "select o.code, o.name, 'buttons' as display, coalesce((select jsonb_agg(jsonb_build_object('label', v.label) order by v.position) from product_option_values v where v.option_id = o.id), '[]'::jsonb) as values from product_options o where o.product_id = $1::uuid order by o.position";
   const [media, options, variants, tags, facets] = await Promise.all([
-    sql.query("select url, alt, width, height, bytes, position from product_media where product_id = $1::uuid and kind = 'image' order by position", [id]),
+    sql.query(`select url, alt, width, height, bytes, position${mediaOptions ? ", option_value" : ""} from product_media where product_id = $1::uuid and kind = 'image' order by position`, [id]),
     sql.query(optionsSql, [id]),
     sql.query(`select v.id, v.sku, v.option_values as options, v.price, v.compare_at, ${extras ? "v.cash_price, v.image_url, " : ""}v.max_installments, v.weight_grams, v.width_mm, v.height_mm, v.length_mm, v.is_active, coalesce((select sum(il.on_hand) from inventory_levels il where il.variant_id = v.id), 0)::int as stock, coalesce((select max(il.min_level) from inventory_levels il where il.variant_id = v.id), 0)::int as min_stock from product_variants v where v.product_id = $1::uuid and v.is_active order by v.price, v.created_at`, [id]),
     sql.query<{ name: string }>("select t.name from product_tags pt join tags t on t.id = pt.tag_id where pt.product_id = $1::uuid order by t.name", [id]),
     sql.query<{ key: string; value: string }>("select facet_key as key, facet_value as value from product_facets where product_id = $1::uuid", [id]),
   ]);
-  return { product, media, options, variants, tags: tags.map((t) => t.name), facets, variantExtras: extras, optionTypes: typed };
+  return { product, media, options, variants, tags: tags.map((t) => t.name), facets, variantExtras: extras, optionTypes: typed, mediaOptions };
 }

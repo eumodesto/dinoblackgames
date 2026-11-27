@@ -1,21 +1,24 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type TouchEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type TouchEvent } from "react";
 import { ChevronButton } from "@/components/ui/ChevronButton";
+import { photosFor } from "@/lib/variant-options";
 import { useVariantImage } from "./variant-image";
-type GalleryImage = { src: string; alt: string; position?: string };
+type GalleryImage = { src: string; alt: string; position?: string; optionValue?: string | null };
 
-export function ProductGallery({ images, badge }: { images: GalleryImage[]; badge?: string }) {
+export function ProductGallery({ images: allImages, badge }: { images: GalleryImage[]; badge?: string }) {
+  // Galeria por cor: com uma cor escolhida, mostra as fotos dela e depois as compartilhadas.
+  const { image: variantImage, photoValue } = useVariantImage();
+  const images = useMemo(() => photosFor(allImages, photoValue), [allImages, photoValue]);
   const [index, setIndex] = useState(0);
   const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null);
   const strip = useRef<HTMLUListElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
-  const current = images[index];
+  const current = images[index] ?? images[0];
   const total = images.length;
 
   // Escolher uma variação (caixa de compra) mostra a foto dela; variação sem foto própria volta para a capa.
-  const { image: variantImage } = useVariantImage();
   const firstVariantSync = useRef(true);
   useEffect(() => {
     if (firstVariantSync.current) {
