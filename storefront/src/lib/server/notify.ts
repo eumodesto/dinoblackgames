@@ -1,6 +1,8 @@
 import "server-only";
 import { brl } from "@/lib/checkout-types";
-import { statusLabel } from "@/lib/order-status";
+import { CUSTOM_STATUS_TEMPLATE, customerView, resolveStatus } from "@/lib/order-status-config";
+import { getStatusConfig } from "./order-status-config";
+import { customStatusSupported } from "./status-support";
 import { EVENT_INFO, type StoreEvent } from "@/lib/store-events";
 import { PENDING_MAX } from "@/lib/webhooks-config";
 import { SEND_AFTER_DEFAULT, SEND_AFTER_MAX, SEND_AFTER_MIN } from "@/lib/email-templates";
@@ -15,6 +17,8 @@ import { dispatchWebhooks, getWebhooksConfig, type OrderPayload } from "./webhoo
 
 type Snapshot = {
   id: string;
+  /** Status personalizado do pedido (Configurações → Status do pedido). */
+  customStatus: string | null;
   token: string;
   email: string | null;
   payload: OrderPayload;
@@ -27,12 +31,13 @@ const PAYMENT_LABEL: Record<string, string> = { pix: "Pix", credit_card: "Cartã
 /** Lê o pedido do banco no formato que e-mails e webhooks usam. */
 async function loadSnapshot(number: string): Promise<Snapshot | null> {
   const sql = await getSql();
+  const customOk = await customStatusSupported();
   const [o] = await sql.query<{
-    id: string; number: string; status: string; subtotal: string | number; discount_total: string | number; shipping_total: string | number; total: string | number;
+    id: string; number: string; status: string; custom_status: string | null; subtotal: string | number; discount_total: string | number; shipping_total: string | number; total: string | number;
     customer_name: string | null; customer_email: string | null; guest_email: string | null; customer_phone: string | null; public_token: string;
     placed_at: string | Date; cancel_reason: string | null; payment_method: string | null; tracking_code: string | null; method_id: string | null;
   }>(
-    `select o.id, o.number, o.status::text as status, o.subtotal, o.discount_total, o.shipping_total, o.total, o.customer_name, o.customer_email, o.guest_email,
+    `select o.id, o.number, o.status::text as status, ${customOk ? "o.custom_status" : "null::text as custom_status"}, o.subtotal, o.discount_total, o.shipping_total, o.total, o.customer_name, o.customer_email, o.guest_email,
             o.customer_phone, o.public_token, o.placed_at, o.cancel_reason, o.payment_method::text as payment_method,
             (select s.tracking_code from shipments s where s.order_id = o.id order by s.created_at desc limit 1) as tracking_code,
             (select p.provider_data ->> 'methodId' from payments p where p.order_id = o.id order by p.created_at desc limit 1) as method_id
@@ -53,6 +58,7 @@ async function loadSnapshot(number: string): Promise<Snapshot | null> {
   const totals: EmailTotals = { subtotal: Number(o.subtotal), discount: Number(o.discount_total), shipping: Number(o.shipping_total), total: Number(o.total) };
   return {
     id: o.id,
+    customStatus: o.custom_status,
     token: o.public_token,
     email: o.customer_email ?? o.guest_email,
     items,
@@ -66,15 +72,23 @@ async function loadSnapshot(number: string): Promise<Snapshot | null> {
   };
 }
 
-export type NotifyExtra = { reason?: string; pendingMinutes?: number; trackingCode?: string; /** Template cujo link do pedido passa pelo contador de cliques. */ trackTemplate?: string };
+export type NotifyExtra = {
+  reason?: string; pendingMinutes?: number; trackingCode?: string; /** Template cujo link do pedido passa pelo contador de cliques. */ trackTemplate?: string;
+  /** Status personalizado com e-mail próprio: o evento da etapa segue (equipe e webhooks), sem o e-mail do sistema ao cliente. */
+  skipCustomerEmail?: boolean;
+};
 
-function variablesFor(s: Snapshot, extra: NotifyExtra) {
+async function variablesFor(s: Snapshot, extra: NotifyExtra) {
   const p = s.payload;
+  const config = await getStatusConfig();
+  const view = customerView(config, p.status, s.customStatus);
   return {
     name: p.customer?.name?.trim() || "cliente",
     order_number: p.number,
     total: brl(p.total),
-    status: statusLabel(p.status),
+    status: resolveStatus(config, p.status, s.customStatus).label,
+    status_title: view.title,
+    status_description: view.text,
     order_url: extra.trackTemplate ? clickUrl(p.number, s.token, extra.trackTemplate) : `${env.siteUrl}/checkout/confirmacao/${encodeURIComponent(p.number)}?t=${encodeURIComponent(s.token)}`,
     admin_url: `${env.siteUrl}/admin/pedidos/${s.id}`,
     tracking_code: extra.trackingCode ?? p.tracking_code ?? "ainda não informado",
@@ -94,10 +108,10 @@ export async function notifyOrderEvent(event: StoreEvent, orderNumber: string, e
     const snapshot = await loadSnapshot(orderNumber);
     if (!snapshot) return;
     const info = EVENT_INFO[event];
-    const variables = variablesFor(snapshot, extra);
+    const variables = await variablesFor(snapshot, extra);
     const payload: OrderPayload = { ...snapshot.payload, ...(extra.reason ? { reason: extra.reason } : {}), ...(extra.pendingMinutes ? { pending_minutes: extra.pendingMinutes } : {}), ...(extra.trackingCode ? { tracking_code: extra.trackingCode } : {}) };
     const tasks: Promise<unknown>[] = [];
-    if (info.customer && snapshot.email) {
+    if (info.customer && snapshot.email && !extra.skipCustomerEmail) {
       tasks.push(sendTransactionalEmail({ to: snapshot.email, template: info.customer, variables, items: snapshot.items, totals: snapshot.totals }));
     }
     if (info.admin) tasks.push(sendAdminEmail({ template: info.admin, variables, items: snapshot.items, totals: snapshot.totals }));
@@ -114,8 +128,28 @@ export async function resendCustomerEmail(orderNumber: string, template: string)
   const snapshot = await loadSnapshot(orderNumber);
   if (!snapshot) return "not_found";
   if (!snapshot.email) return "no_email";
-  const result = await sendTransactionalEmail({ to: snapshot.email, template, variables: variablesFor(snapshot, {}), items: snapshot.items, totals: snapshot.totals });
+  const result = await sendTransactionalEmail({ to: snapshot.email, template, variables: await variablesFor(snapshot, {}), items: snapshot.items, totals: snapshot.totals });
   return result.sent ? "sent" : result.reason === "disabled" ? "disabled" : "not_configured";
+}
+
+/**
+ * E-mail de um status personalizado: o template padrão "Atualização do pedido" (Configurações → E-mails) recebe o título e a
+ * descrição do status; o assunto próprio do status, se houver, substitui o do template.
+ */
+export async function notifyCustomStatus(orderNumber: string, code: string, extra: NotifyExtra = {}): Promise<void> {
+  try {
+    const [snapshot, config] = await Promise.all([loadSnapshot(orderNumber), getStatusConfig()]);
+    const def = config.statuses.find((d) => d.code === code && !d.system);
+    if (!snapshot?.email || !def) return;
+    const variables = await variablesFor({ ...snapshot, customStatus: code }, extra);
+    await sendTransactionalEmail({ to: snapshot.email, template: CUSTOM_STATUS_TEMPLATE, variables, items: snapshot.items, totals: snapshot.totals, subject: def.emailSubject || undefined });
+  } catch (e) {
+    console.error(`[notify] status ${code} ${orderNumber}:`, e instanceof Error ? e.message : e);
+  }
+}
+
+export function notifyCustomStatusLater(orderNumber: string, code: string, extra: NotifyExtra = {}) {
+  later(() => notifyCustomStatus(orderNumber, code, extra));
 }
 
 /** Dispara a notificação sem prender a resposta ao cliente. */
@@ -195,7 +229,7 @@ export async function scanPendingEmails(): Promise<{ checked: number; sent: numb
         const snapshot = await loadSnapshot(row.number);
         if (!snapshot) { await settle("ignored", "Pedido não encontrado."); continue; }
         const extra: NotifyExtra = { pendingMinutes: minutes, ...(spec.audience === "customer" ? { trackTemplate: spec.template } : {}) };
-        const input = { template: spec.template, variables: variablesFor(snapshot, extra), items: snapshot.items, totals: snapshot.totals };
+        const input = { template: spec.template, variables: await variablesFor(snapshot, extra), items: snapshot.items, totals: snapshot.totals };
         if (spec.audience === "customer") {
           if (!snapshot.email) { await settle("ignored", "Pedido sem e-mail."); continue; }
           const result = await sendTransactionalEmail({ to: snapshot.email, ...input });

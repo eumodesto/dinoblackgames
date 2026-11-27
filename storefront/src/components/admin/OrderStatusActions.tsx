@@ -2,35 +2,33 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { EXTENDED_STATUSES, ORDER_STATUS_LABEL, ORDER_TRANSITIONS, isOrderStatus, statusLabel, type OrderStatus } from "@/lib/order-status";
-import { EVENT_INFO, STATUS_EVENT } from "@/lib/store-events";
+import type { QuickChoice } from "./OrderQuickStatus";
 import { AdminSelect } from "./AdminSelect";
 
-const NEEDS_REASON = new Set<OrderStatus>(["cancelled", "exchange_requested", "refunded", "returned"]);
+const NEEDS_REASON = new Set(["cancelled", "exchange_requested", "refunded", "returned"]);
 
-export function OrderStatusActions({ orderId, currentStatus, extendedSupported }: { orderId: string; currentStatus: string; extendedSupported: boolean }) {
+/** Mudança de status no detalhe do pedido. As opções vêm do servidor (Configurações → Status do pedido). */
+export function OrderStatusActions({ orderId, currentLabel, choices, extendedSupported }: { orderId: string; currentLabel: string; choices: QuickChoice[]; extendedSupported: boolean }) {
   const router = useRouter();
   const [status, setStatus] = useState("");
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const next = isOrderStatus(currentStatus) ? ORDER_TRANSITIONS[currentStatus].filter((s) => extendedSupported || !EXTENDED_STATUSES.includes(s)) : [];
-  const target = isOrderStatus(status) ? status : null;
-  const event = target ? STATUS_EVENT[target] : undefined;
-  const info = event ? EVENT_INFO[event] : undefined;
+  const target = choices.find((c) => c.code === status) ?? null;
+  const needsReason = Boolean(target && !target.custom && NEEDS_REASON.has(target.base));
 
   async function save() {
     if (!target) return;
-    if (target === "cancelled" && !window.confirm("Cancelar este pedido e liberar o estoque?")) return;
-    if (target === "refunded" && !window.confirm("Marcar como estornado? Faça o estorno do valor no painel do Mercado Pago, se ainda não fez.")) return;
+    if (!target.custom && target.base === "cancelled" && !window.confirm("Cancelar este pedido e liberar o estoque?")) return;
+    if (!target.custom && target.base === "refunded" && !window.confirm("Marcar como estornado? Faça o estorno do valor no painel do Mercado Pago, se ainda não fez.")) return;
     setSaving(true);
     setMessage("");
     try {
-      const response = await fetch(`/api/admin/orders/${orderId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: target, reason }) });
+      const response = await fetch(`/api/admin/orders/${orderId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: target.code, reason }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Não foi possível atualizar o pedido.");
-      setMessage(`Status alterado para “${statusLabel(target)}”.`);
+      setMessage(`Status alterado para “${target.label}”.`);
       setStatus("");
       setReason("");
       router.refresh();
@@ -44,22 +42,22 @@ export function OrderStatusActions({ orderId, currentStatus, extendedSupported }
   return (
     <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
       <h2 className="font-bold text-white">Alterar status do pedido</h2>
-      {next.length === 0 ? (
-        <p className="mt-3 text-sm text-zinc-500">Este pedido está em “{statusLabel(currentStatus)}” e não tem próximos passos.</p>
+      {choices.length === 0 ? (
+        <p className="mt-3 text-sm text-zinc-500">Este pedido está em “{currentLabel}” e não tem próximos passos.</p>
       ) : (
         <>
           <div className="mt-4 grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-            <AdminSelect value={status} onValueChange={setStatus} options={[{ value: "", label: `Atual: ${statusLabel(currentStatus)} → escolha o novo status` }, ...next.map((value) => ({ value, label: ORDER_STATUS_LABEL[value] }))]} aria-label="Novo status do pedido" className="w-full min-w-0" />
+            <AdminSelect value={status} onValueChange={setStatus} options={[{ value: "", label: `Atual: ${currentLabel} → escolha o novo status` }, ...choices.map((c) => ({ value: c.code, label: c.custom ? `${c.label} (personalizado)` : c.label }))]} aria-label="Novo status do pedido" className="w-full min-w-0" />
             <button onClick={save} disabled={saving || !target} className="h-11 whitespace-nowrap rounded-xl bg-dino-red px-5 text-sm font-bold text-white hover:bg-dino-red-hover disabled:opacity-50">{saving ? "Salvando…" : "Atualizar status"}</button>
           </div>
-          {target && NEEDS_REASON.has(target) && (
+          {needsReason && (
             <label className="mt-3 block text-sm text-zinc-300">Motivo (aparece no histórico e nos avisos)
               <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Ex.: cliente desistiu, produto com defeito" className="mt-2 h-11 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-sm text-white outline-none focus:border-dino-red" />
             </label>
           )}
-          {info && (
+          {target && (
             <p className="mt-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs leading-5 text-zinc-400">
-              Ao salvar: {[info.customer && "o cliente recebe um e-mail", info.admin && "a equipe recebe um aviso", "os webhooks assinados deste evento são chamados"].filter(Boolean).join(", ")}.
+              Ao salvar: {target.email ? "o cliente recebe um e-mail" : "o cliente não recebe e-mail"}{target.custom ? "" : ", a equipe e os webhooks assinados deste evento são avisados"}.
             </p>
           )}
         </>

@@ -128,6 +128,8 @@ export type OrderDto = {
   address: Partial<AddressInput> | null;
   items: { slug?: string; name: string; image: string | null; options: Record<string, string>; addons?: { option: string; label: string; price: number }[]; qty: number; unitPrice: number; condition: string }[];
   payment: PaymentDto | null;
+  /** Como o status aparece para o cliente (configurável no painel). */
+  statusInfo?: { code: string; label: string; title: string; text: string; tone: "wait" | "ok" | "bad" | "info" };
   simulated: boolean;
 };
 

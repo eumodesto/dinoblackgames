@@ -110,14 +110,14 @@ function interpolate(value: string, variables: Record<string, unknown>, escape: 
   });
 }
 
-export type RenderInput = { variables?: Record<string, unknown>; items?: EmailItem[]; totals?: EmailTotals; template?: EmailTemplate };
+export type RenderInput = { variables?: Record<string, unknown>; items?: EmailItem[]; totals?: EmailTotals; template?: EmailTemplate; /** Assunto no lugar do template (aceita variáveis). */ subject?: string };
 
 /** Gera assunto e HTML de um template (o rascunho do editor pode ser passado em `template` para pré-visualizar). */
 export async function renderEmail(key: EmailTemplateKey, input: RenderInput = {}): Promise<{ subject: string; html: string; template: EmailTemplate }> {
   const template = input.template ?? (await getEmailTemplates())[key] ?? defaultTemplate(key);
   if (!template) throw new Error(`Template desconhecido: ${key}`);
   const variables = { site_url: env.siteUrl, admin_login_url: `${env.siteUrl}/admin-login`, ...input.variables };
-  const subject = interpolate(template.subject, variables, false).replace(/[\r\n]+/g, " ").trim();
+  const subject = interpolate(input.subject || template.subject, variables, false).replace(/[\r\n]+/g, " ").trim();
   const title = interpolate(template.title, variables, true);
   const html = renderBrandedEmail({
     title,
@@ -142,10 +142,10 @@ async function deliver(apiKey: string, to: string[], subject: string, html: stri
 }
 
 /** Envia um template para um destinatário (cliente ou usuário do painel). */
-export async function sendTransactionalEmail(input: { to: string; template: EmailTemplateKey; variables?: Record<string, unknown>; items?: EmailItem[]; totals?: EmailTotals }) {
+export async function sendTransactionalEmail(input: { to: string; template: EmailTemplateKey; variables?: Record<string, unknown>; items?: EmailItem[]; totals?: EmailTotals; subject?: string }) {
   const [config, { key }] = await Promise.all([getEmailConfig(), getResendKey()]);
   if (!key || !config.from) return { sent: false, reason: "not_configured" as const };
-  const { subject, html, template } = await renderEmail(input.template, { variables: input.variables, items: input.items, totals: input.totals });
+  const { subject, html, template } = await renderEmail(input.template, { variables: input.variables, items: input.items, totals: input.totals, subject: input.subject });
   if (!template.enabled) return { sent: false, reason: "disabled" as const };
   await deliver(key, [input.to], subject, html, config);
   return { sent: true as const };
@@ -171,7 +171,8 @@ export async function resendConfigured() {
 export function sampleEmailData(): { variables: Record<string, string>; items: EmailItem[]; totals: EmailTotals } {
   return {
     variables: {
-      name: "Cliente de Teste", order_number: "DB-1234", total: "R$ 7.549,90", status: "Pagamento aprovado", tracking_code: "BR123456789XX",
+      name: "Cliente de Teste", order_number: "DB-1234", total: "R$ 7.549,90", status: "Pagamento aprovado",
+      status_title: "Aguardando retirada na loja", status_description: "Seu pedido já está separado. Retire na loja de Santa Maria (DF) de segunda a sábado, das 10h às 19h, com um documento com foto.", tracking_code: "BR123456789XX",
       payment_method: "Pix", customer_email: "cliente@exemplo.com", reason: "Produto chegou com defeito", pending_minutes: "15", product_name: "Console PlayStation 5 Pro", product_url: `${env.siteUrl}/produto/console-playstation-5-pro`,
       order_url: `${env.siteUrl}/checkout/confirmacao/DB-1234`, admin_url: `${env.siteUrl}/admin/pedidos`, role: "Gerente de Loja", staff_email: "novo.usuario@exemplo.com",
       temp_password: "Dino-7Hq2-Xk9m", permissions: "Pedidos, Produtos, Cupons",

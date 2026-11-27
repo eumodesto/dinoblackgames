@@ -1,21 +1,13 @@
 import { getOrders } from "@/lib/server/catalog";
 import Link from "next/link";
 import { OrdersFilters } from "@/components/admin/OrdersFilters";
-import { EXTENDED_STATUSES, ORDER_STATUSES, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, TONE_CLASS } from "@/lib/order-status";
-import { extendedStatusesSupported } from "@/lib/server/status-support";
-
-function formatBRL(value: number) {
-  return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-}
-
-function formatDate(iso: string) {
-  const d = new Date(iso);
-  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
-
-const STATUS_BADGE: Record<string, { label: string; cls: string }> = Object.fromEntries(
-  ORDER_STATUSES.map((s) => [s, { label: ORDER_STATUS_LABEL[s], cls: TONE_CLASS[ORDER_STATUS_TONE[s]] }]),
-);
+import { EXTENDED_STATUSES } from "@/lib/order-status";
+import { CUSTOM_STATUS_TEMPLATE, SYSTEM_EMAIL_TEMPLATE, resolveStatus, statusChoices, type StatusDef } from "@/lib/order-status-config";
+import { customStatusSupported, extendedStatusesSupported } from "@/lib/server/status-support";
+import { getStatusConfig } from "@/lib/server/order-status-config";
+import { getEmailTemplates } from "@/lib/server/email";
+import type { QuickChoice } from "@/components/admin/OrderQuickStatus";
+import { OrdersTable, type OrderRowView } from "@/components/admin/OrdersTable";
 
 const PAYMENT_OPTIONS = [
   { value: "", label: "Todos os pagamentos" },
@@ -25,6 +17,8 @@ const PAYMENT_OPTIONS = [
   { value: "failed", label: "Falhou" },
   { value: "refunded", label: "Reembolsado" },
 ];
+
+const PAGE_SIZES = [10, 25, 50, 100];
 
 // Lê o catálogo do banco em tempo de execução. Sem isto o Next tenta pré-renderizar a página
 // durante `next build`, quando não há banco (a Vercel não tem DATABASE_URL no build).
@@ -52,10 +46,18 @@ async function statusFilter(value: string) {
   return (EXTENDED_STATUSES as readonly string[]).includes(value) && !(await extendedStatusesSupported()) ? "" : value;
 }
 
+/** Status escolhido avisa o cliente por e-mail? (template do sistema ligado, ou personalizado com aviso). */
+function sendsEmail(def: StatusDef, enabled: Record<string, boolean>) {
+  if (!def.system) return def.notifyEmail && enabled[CUSTOM_STATUS_TEMPLATE] !== false;
+  const key = SYSTEM_EMAIL_TEMPLATE[def.base];
+  return Boolean(key && enabled[key] !== false);
+}
+
 export default async function AdminOrdersPage({ searchParams }: { searchParams?: Promise<SearchParams> }) {
   const params = (await searchParams) ?? {};
   const page = Math.max(Number(valueOf(params, "page")) || 1, 1);
-  const limit = 25;
+  // Pedidos por página (escolhido nos filtros): só valores da lista, para a URL não pedir páginas enormes.
+  const limit = PAGE_SIZES.includes(Number(valueOf(params, "limit"))) ? Number(valueOf(params, "limit")) : 25;
   const orders = await getOrders({
     query: valueOf(params, "q") || undefined,
     status: (await statusFilter(valueOf(params, "status"))) || undefined,
@@ -67,18 +69,21 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
     offset: (page - 1) * limit,
   });
   const hasNext = orders.length === limit;
-  const extended = await extendedStatusesSupported();
+  const [extended, customSupported, config, templates] = await Promise.all([extendedStatusesSupported(), customStatusSupported(), getStatusConfig(), getEmailTemplates()]);
+  const enabled = Object.fromEntries(Object.entries(templates).map(([k, t]) => [k, t.enabled]));
+  const filterStatuses = config.statuses.filter((d) => (d.system ? extended || !(EXTENDED_STATUSES as readonly string[]).includes(d.code) : customSupported && d.active));
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-3xl font-black text-white">Pedidos</h1>
-        <p className="mt-1 text-sm text-zinc-500">Página {page} · {orders.length} pedidos carregados</p>
+        <p className="mt-1 text-sm text-zinc-500">Página {page} · {orders.length} {orders.length === 1 ? "pedido" : "pedidos"} · {limit} por página</p>
       </div>
 
       <OrdersFilters
-        initial={{ q: valueOf(params, "q"), status: valueOf(params, "status"), payment: valueOf(params, "payment"), carrier: valueOf(params, "carrier"), from: valueOf(params, "from"), to: valueOf(params, "to") }}
-        statusOptions={[{ value: "", label: "Todos os status" }, ...Object.entries(STATUS_BADGE).filter(([value]) => extended || !(EXTENDED_STATUSES as readonly string[]).includes(value)).map(([value, badge]) => ({ value, label: badge.label }))]}
+        initial={{ q: valueOf(params, "q"), status: valueOf(params, "status"), payment: valueOf(params, "payment"), carrier: valueOf(params, "carrier"), from: valueOf(params, "from"), to: valueOf(params, "to"), limit: limit === 25 ? "" : String(limit) }}
+        pageSizes={PAGE_SIZES}
+        statusOptions={[{ value: "", label: "Todos os status" }, ...filterStatuses.map((d) => ({ value: d.code, label: d.system ? d.label : `${d.label} (personalizado)` }))]}
         paymentOptions={PAYMENT_OPTIONS}
       />
 
@@ -88,44 +93,12 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
           <p className="mt-2 text-sm text-zinc-500">Os pedidos aparecerão aqui conforme os clientes comprarem na loja.</p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-zinc-800">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-zinc-800 bg-zinc-900">
-              <tr>
-                <th className="px-4 py-3 font-bold text-zinc-400">Pedido</th>
-                <th className="hidden px-4 py-3 font-bold text-zinc-400 sm:table-cell">Cliente</th>
-                <th className="px-4 py-3 font-bold text-zinc-400">Total</th>
-                <th className="hidden px-4 py-3 font-bold text-zinc-400 md:table-cell">Itens</th>
-                <th className="hidden px-4 py-3 font-bold text-zinc-400 lg:table-cell">Data</th>
-                <th className="px-4 py-3 font-bold text-zinc-400">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-800 bg-zinc-950">
-              {orders.map((o) => {
-                const badge = STATUS_BADGE[o.status] ?? { label: o.status, cls: "bg-zinc-500/10 text-zinc-400 border-zinc-500/30" };
-                return (
-                  <tr key={o.id} className="transition hover:bg-zinc-900/50">
-                    <td className="px-4 py-3">
-                      <Link href={`/admin/pedidos/${o.id}`} className="font-mono font-semibold text-white hover:text-dino-red">#{o.number}</Link>
-                    </td>
-                    <td className="hidden px-4 py-3 sm:table-cell">
-                      <div className="text-zinc-300">{o.customerName ?? "—"}</div>
-                      <div className="text-xs text-zinc-500">{o.customerEmail ?? ""}</div>
-                    </td>
-                    <td className="px-4 py-3 font-mono font-semibold text-white">{formatBRL(o.total)}</td>
-                    <td className="hidden px-4 py-3 text-zinc-400 md:table-cell">{o.itemCount} {o.itemCount === 1 ? "item" : "itens"}</td>
-                    <td className="hidden px-4 py-3 text-xs text-zinc-500 lg:table-cell">{formatDate(o.placedAt)}</td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-bold ${badge.cls}`}>
-                        {badge.label}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <OrdersTable rows={orders.map((o): OrderRowView => {
+          const def = resolveStatus(config, o.status, o.customStatus);
+          const choices: QuickChoice[] = statusChoices(config, o.status, o.customStatus, { extended, customSupported })
+            .map((c) => ({ code: c.code, label: c.label, tone: c.tone, base: c.base, custom: !c.system, email: sendsEmail(c, enabled) }));
+          return { id: o.id, number: o.number, customerName: o.customerName, customerEmail: o.customerEmail, total: o.total, itemCount: o.itemCount, images: o.images, placedAt: o.placedAt, status: { label: def.label, tone: def.tone }, choices };
+        })} />
       )}
 
       {(page > 1 || hasNext) && (

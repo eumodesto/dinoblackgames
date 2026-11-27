@@ -3,13 +3,14 @@ import { notFound } from "next/navigation";
 import { getAdminOrderDetail } from "@/lib/server/catalog";
 import { OrderStatusActions } from "@/components/admin/OrderStatusActions";
 import { ShipmentActions } from "@/components/admin/ShipmentActions";
-import { statusLabel } from "@/lib/order-status";
 import { listOrderRequests } from "@/lib/server/order-requests";
-import { extendedStatusesSupported } from "@/lib/server/status-support";
+import { customStatusSupported, extendedStatusesSupported } from "@/lib/server/status-support";
+import { getStatusConfig } from "@/lib/server/order-status-config";
+import { getEmailTemplates } from "@/lib/server/email";
+import { CUSTOM_STATUS_TEMPLATE, SYSTEM_EMAIL_TEMPLATE, resolveStatus, statusChoices } from "@/lib/order-status-config";
+import { TONE_CLASS } from "@/lib/order-status";
 
 export const dynamic = "force-dynamic";
-
-const STATUS = new Proxy({} as Record<string, string>, { get: (_, key) => (typeof key === "string" ? statusLabel(key) : undefined) });
 
 function money(value: unknown) {
   return Number(value ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -32,19 +33,25 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
   const o = detail.order;
   const address = (o.shipping_address ?? {}) as Record<string, unknown>;
   const status = String(o.status ?? "");
-  const [extended, requests] = await Promise.all([extendedStatusesSupported(), listOrderRequests(id)]);
+  const [extended, requests, customSupported, config, templates] = await Promise.all([extendedStatusesSupported(), listOrderRequests(id), customStatusSupported(), getStatusConfig(), getEmailTemplates()]);
+  const custom = typeof o.custom_status === "string" ? o.custom_status : null;
+  const current = resolveStatus(config, status, custom);
+  const choices = statusChoices(config, status, custom, { extended, customSupported }).map((c) => {
+    const key = c.system ? SYSTEM_EMAIL_TEMPLATE[c.base] : c.notifyEmail ? CUSTOM_STATUS_TEMPLATE : undefined;
+    return { code: c.code, label: c.label, tone: c.tone, base: c.base, custom: !c.system, email: Boolean(key && templates[key]?.enabled !== false) };
+  });
   return (
     <div className="max-w-6xl space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <Link href="/admin/pedidos" className="text-sm font-semibold text-zinc-500 hover:text-white">← Voltar para pedidos</Link>
           <h1 className="mt-3 font-display text-3xl font-black text-white">Pedido #{String(o.number)}</h1>
-          <p className="mt-1 text-sm text-zinc-500">Criado em {date(o.placed_at)} · {STATUS[status] ?? status}</p>
+          <p className="mt-1 text-sm text-zinc-500">Criado em {date(o.placed_at)} · {current.label}</p>
         </div>
-        <span className="rounded-full border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-bold text-zinc-300">{STATUS[status] ?? status}</span>
+        <span className={`rounded-full border px-3 py-1.5 text-xs font-bold ${TONE_CLASS[current.tone]}`}>{current.label}</span>
       </div>
 
-      <OrderStatusActions orderId={id} currentStatus={status} extendedSupported={extended} />
+      <OrderStatusActions orderId={id} currentLabel={current.label} choices={choices} extendedSupported={extended} />
 
       {requests.length > 0 && (
         <section className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-5">

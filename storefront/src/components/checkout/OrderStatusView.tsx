@@ -164,7 +164,9 @@ export function OrderStatusView({ number, token }: { number: string; token: stri
     return <div className="container mx-auto px-4 py-16 text-center text-sm text-gray-500 dark:text-zinc-400" aria-busy="true">Carregando seu pedido…</div>;
   }
 
-  const copy_ = STATUS_COPY[order.status] ?? STATUS_COPY.pending_payment;
+  // Texto configurado no painel; o padrão local cobre respostas antigas do servidor.
+  const fallback = STATUS_COPY[order.status] ?? STATUS_COPY.pending_payment;
+  const copy_ = order.statusInfo ? { title: order.statusInfo.title, text: order.statusInfo.text, tone: order.statusInfo.tone === "info" ? "ok" as const : order.statusInfo.tone } : fallback;
   const pix = order.payment?.pix;
   const waitingPix = order.status === "pending_payment" && order.payment?.method === "pix" && pix;
   const toneClass =

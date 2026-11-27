@@ -495,3 +495,6 @@ a.gd-metric { color: inherit; text-decoration: none; cursor: pointer; transition
 a.gd-metric:hover { transform: translateY(-2px); border-color: var(--gd-edge-light); box-shadow: 0 10px 28px -12px rgb(var(--gd-dark-shadow) / 45%); }
 a.gd-metric:focus-visible { outline: 2px solid var(--gd-focus); outline-offset: 2px; }
 a.gd-metric:active { transform: translateY(0); }
+
+/* Pilha de fotos dos pedidos: o contorno separa as fotos com a cor da superfície (clara ou escura). */
+.gd-app .gd-stack-ring { --tw-ring-color: var(--gd-surface); }

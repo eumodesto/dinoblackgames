@@ -22,6 +22,8 @@ import { findQuotedShipping, quoteShippingOptions } from "./shipping-quote";
 import { getSql } from "./sql";
 import { notifyLater } from "./notify";
 import { extendedStatusesSupported } from "./status-support";
+import { getStatusConfig } from "./order-status-config";
+import { customerView } from "@/lib/order-status-config";
 
 /** Erro com mensagem segura para mostrar ao cliente. */
 export class CheckoutError extends Error {
@@ -192,6 +194,8 @@ type OrderRow = {
   id: string;
   number: string;
   status: OrderDto["status"];
+  /** Status personalizado (migration 20261129000023); ausente antes dela. */
+  custom_status?: string | null;
   total: string | number;
   subtotal: string | number;
   discount_total: string | number;
@@ -271,6 +275,8 @@ async function toDto(sql: Awaited<ReturnType<typeof getSql>>, order: OrderRow): 
       condition: i.snapshot.condition ?? "novo",
     })),
     payment,
+    // Título e texto do status configurados no painel (Configurações → Status do pedido).
+    statusInfo: customerView(await getStatusConfig(), order.status, order.custom_status ?? null),
     simulated: mpMode() === "simulated",
   };
 }

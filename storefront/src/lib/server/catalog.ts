@@ -2,8 +2,10 @@ import "server-only";
 import { getSql, type Sql } from "./sql";
 import { EXTENDED_STATUSES, ORDER_TRANSITIONS, isOrderStatus, statusLabel } from "@/lib/order-status";
 import { STATUS_EVENT } from "@/lib/store-events";
-import { notifyLater } from "./notify";
-import { extendedStatusesSupported } from "./status-support";
+import { notifyLater, notifyCustomStatusLater } from "./notify";
+import { customStatusSupported, extendedStatusesSupported } from "./status-support";
+import { getStatusConfig } from "./order-status-config";
+import { resolveStatus, statusChoices } from "@/lib/order-status-config";
 import { mediaOptionSupported, optionTypesSupported, variantExtrasSupported } from "./variant-support";
 import { isDisplay, resolveImageOption, type OptionDisplay } from "@/lib/variant-options";
 
@@ -585,6 +587,10 @@ export type OrderSummary = {
   customerEmail: string | null;
   placedAt: string;
   itemCount: number;
+  /** Status personalizado (Configurações → Status do pedido), dentro da etapa `status`. */
+  customStatus: string | null;
+  /** Fotos dos produtos do pedido (até 4, na ordem dos itens). */
+  images: string[];
 };
 
 export type OrderFilters = {
@@ -607,7 +613,10 @@ export async function getOrders(filters: OrderFilters = {}): Promise<OrderSummar
     where.push(sqlFragment.replace("?", `$${params.length}`));
   };
 
-  if (filters.status) add("o.status = ?::order_status", filters.status);
+  // Filtro por status: do sistema (etapa) ou personalizado ("c_...").
+  const customOk = await customStatusSupported();
+  if (filters.status?.startsWith("c_")) { if (customOk) add("o.custom_status = ?", filters.status); }
+  else if (filters.status) add("o.status = ?::order_status", filters.status);
   if (filters.paymentStatus) {
     add("exists (select 1 from payments pf where pf.order_id = o.id and pf.status = ?::payment_status)", filters.paymentStatus);
   }
@@ -631,10 +640,15 @@ export async function getOrders(filters: OrderFilters = {}): Promise<OrderSummar
   const rows = await sql.query<{
     id: string; number: string; status: string; total: string | number;
     customer_name: string | null; customer_email: string | null; placed_at: string;
-    item_count: number;
+    item_count: number; custom_status: string | null; images: string[] | null;
   }>(
     `select o.id, o.number, o.status::text, o.total, o.customer_name, coalesce(o.customer_email, o.guest_email) as customer_email,
-            o.placed_at::text, (select count(*)::int from order_items oi where oi.order_id = o.id) as item_count
+            o.placed_at::text, (select count(*)::int from order_items oi where oi.order_id = o.id) as item_count,
+            ${customOk ? "o.custom_status" : "null::text as custom_status"},
+            (select array_agg(x.img order by x.ord) from (
+               select coalesce(nullif(oi.snapshot ->> 'image', ''), (select m.url from product_media m where m.product_id = oi.product_id and m.kind = 'image' order by m.position limit 1)) as img,
+                      row_number() over (order by oi.id) as ord
+                 from order_items oi where oi.order_id = o.id order by oi.id limit 4) x where x.img is not null) as images
      from orders o ${cond}
      order by o.placed_at desc limit ${limit} offset ${offset}`,
     params,
@@ -648,6 +662,8 @@ export async function getOrders(filters: OrderFilters = {}): Promise<OrderSummar
     customerEmail: r.customer_email,
     placedAt: r.placed_at,
     itemCount: r.item_count,
+    customStatus: r.custom_status,
+    images: r.images ?? [],
   }));
 }
 
@@ -755,41 +771,71 @@ export class OrderStatusError extends Error {
   }
 }
 
-export async function updateOrderStatus(orderId: string, newStatus: string, actorId?: string, opts: { reason?: string } = {}): Promise<void> {
-  if (!isOrderStatus(newStatus)) throw new OrderStatusError("Status de pedido inválido.");
-  if (EXTENDED_STATUSES.includes(newStatus) && !(await extendedStatusesSupported())) {
+/**
+ * Muda o status do pedido. `target` é um status do sistema (etapa) ou um personalizado ("c_..."), configurados em
+ * Configurações → Status do pedido. Mudar de etapa usa as rotinas do banco (pagamento, estoque); trocar só o personalizado
+ * dentro da mesma etapa não mexe em nada além do status exibido.
+ */
+export async function updateOrderStatus(orderId: string, target: string, actorId?: string, opts: { reason?: string } = {}): Promise<void> {
+  const [config, extended, customOk] = await Promise.all([getStatusConfig(), extendedStatusesSupported(), customStatusSupported()]);
+  const sql = await getSql();
+  const [order] = await sql.query<{ id: string; status: string; number: string; custom_status: string | null }>(
+    `select id, status::text, number, ${customOk ? "custom_status" : "null::text as custom_status"} from orders where id = $1::uuid`, [orderId]);
+  if (!order) throw new OrderStatusError("Pedido não encontrado.");
+  const current = resolveStatus(config, order.status, order.custom_status);
+  const def = config.statuses.find((d) => d.code === target);
+  if (!def) throw new OrderStatusError("Status de pedido inválido.");
+  if (EXTENDED_STATUSES.includes(def.base) && !extended) {
     throw new OrderStatusError("Este status ainda não existe no banco de dados: aplique a migração 20261123000016 do Supabase.");
   }
-  const sql = await getSql();
-  const [order] = await sql.query<{ id: string; status: string; number: string }>("select id, status::text, number from orders where id = $1::uuid", [orderId]);
-  if (!order) throw new OrderStatusError("Pedido não encontrado.");
-  const from = order.status;
-  if (!isOrderStatus(from) || !ORDER_TRANSITIONS[from].includes(newStatus)) {
-    throw new OrderStatusError(`Transição não permitida: ${statusLabel(from)} → ${statusLabel(newStatus)}.`);
+  if (!def.system && !customOk) throw new OrderStatusError("Status personalizados precisam da migração 20261129000023 do Supabase.");
+  if (!statusChoices(config, order.status, order.custom_status, { extended, customSupported: customOk }).some((d) => d.code === def.code)) {
+    throw new OrderStatusError(`Transição não permitida: ${current.label} → ${def.label}.`);
   }
+  const from = order.status;
+  const newStatus = def.base;
   const reason = opts.reason?.trim().slice(0, 300) || undefined;
+  const changesStage = newStatus !== from;
 
-  if (newStatus === "cancelled") {
-    await sql.query("select cancel_order($1::uuid, $2)", [orderId, reason ?? "Cancelado pela equipe"]);
-  } else if (newStatus === "paid") {
-    // Pagamento confirmado à mão (ex.: Pix conferido no banco): usa a rotina do banco, que baixa o estoque e cria a remessa.
-    await sql.query("select confirm_payment($1::uuid, 'manual', null)", [orderId]);
-  } else {
-    await sql.query("update orders set status = $1::order_status where id = $2::uuid", [newStatus, orderId]);
-    if (newStatus === "refunded") await sql.query("update payments set status = 'refunded' where order_id = $1::uuid and status = 'paid'", [orderId]);
+  if (changesStage) {
+    if (!isOrderStatus(from) || !ORDER_TRANSITIONS[from].includes(newStatus)) {
+      throw new OrderStatusError(`Transição não permitida: ${statusLabel(from)} → ${statusLabel(newStatus)}.`);
+    }
+    if (newStatus === "cancelled") {
+      await sql.query("select cancel_order($1::uuid, $2)", [orderId, reason ?? "Cancelado pela equipe"]);
+    } else if (newStatus === "paid") {
+      // Pagamento confirmado à mão (ex.: Pix conferido no banco): usa a rotina do banco, que baixa o estoque e cria a remessa.
+      await sql.query("select confirm_payment($1::uuid, 'manual', null)", [orderId]);
+    } else {
+      await sql.query("update orders set status = $1::order_status where id = $2::uuid", [newStatus, orderId]);
+      if (newStatus === "refunded") await sql.query("update payments set status = 'refunded' where order_id = $1::uuid and status = 'paid'", [orderId]);
+    }
+  }
+  // O personalizado vem depois da etapa: o gatilho do banco limpa o antigo quando a etapa muda.
+  if (customOk && (!def.system || order.custom_status)) {
+    await sql.query("update orders set custom_status = $1 where id = $2::uuid", [def.system ? null : def.code, orderId]);
+  }
+  // As rotinas de pagamento e cancelamento já registram o próprio evento; os demais casos registram aqui.
+  if (!changesStage || !["cancelled", "paid"].includes(newStatus)) {
     await sql.query(
       "insert into order_events (order_id, type, from_status, to_status, message, actor_id) values ($1::uuid, 'status_changed', $2, $3, $4, $5::uuid)",
-      [orderId, from, newStatus, `${statusLabel(newStatus)}${reason ? `: ${reason}` : ""}`, actorId ?? null],
+      [orderId, current.code, def.code, `${def.label}${reason ? `: ${reason}` : ""}`, actorId ?? null],
     );
   }
   await sql.query(
     "insert into audit_log (actor_id, action, entity, entity_id, changes) values ($1::uuid, 'order_status_changed', 'orders', $2, $3::jsonb)",
-    [actorId ?? null, orderId, JSON.stringify({ from, to: newStatus, reason: reason ?? null })],
+    [actorId ?? null, orderId, JSON.stringify({ from: current.code, to: def.code, reason: reason ?? null })],
   );
 
-  // Cliente, equipe e webhooks são avisados depois da resposta.
-  const event = STATUS_EVENT[newStatus];
-  if (event) notifyLater(event, order.number, { reason });
+  // Cliente, equipe e webhooks são avisados depois da resposta. Personalizado: o e-mail é o "Atualização do pedido"
+  // (se ligado no status) e, se a etapa mudou, os webhooks e a equipe recebem o evento da etapa sem o e-mail do sistema.
+  const event = changesStage ? STATUS_EVENT[newStatus] : undefined;
+  if (def.system) {
+    if (event) notifyLater(event, order.number, { reason });
+  } else {
+    if (event) notifyLater(event, order.number, { reason, skipCustomerEmail: def.notifyEmail });
+    if (def.notifyEmail) notifyCustomStatusLater(order.number, def.code, { reason });
+  }
 }
 
 export type AdminShipmentInput = {
