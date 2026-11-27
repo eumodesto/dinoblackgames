@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import ShippingEstimator from "@/components/shipping/ShippingEstimator";
-import type { CartItemInput } from "@/lib/checkout-types";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useCart } from "@/components/cart-provider";
 import { track } from "@/lib/analytics-client";
 import { formatBRL, type ProductCard } from "@/lib/types";
 import { WhatsAppIcon } from "@/components/icons/social-icons";
+import type { ShippingOption } from "@/lib/shipping";
 import { waLink } from "@/lib/whatsapp";
 import { colorSwatch, isColorOption, isHex, type AddonLine, type AddonSelection, type OptionDisplay } from "@/lib/variant-options";
 import { useVariantImage } from "./variant-image";
@@ -187,14 +186,10 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
       setAlertState("error");
     }
   }
-  // Frete: mesma linha que iria ao carrinho (o servidor acha a variação e usa o peso e as medidas dela).
-  const shippingItems = useMemo<CartItemInput[]>(() => {
-    const extra = Object.fromEntries(Object.entries(selected).filter(([k]) => k !== "color" && k !== "storage" && k !== "condition"));
-    return [{
-      slug: product.slug, color: selected.color, storage: selected.storage, condition: selected.condition,
-      options: Object.keys(extra).length ? extra : undefined, qty: isUnique ? 1 : qty,
-    }];
-  }, [selected, product.slug, isUnique, qty]);
+  const [cep, setCep] = useState("");
+  const [cepError, setCepError] = useState("");
+  const [shipping, setShipping] = useState<ShippingOption[] | null>(null);
+  const [shippingLoading, setShippingLoading] = useState(false);
   const [showBar, setShowBar] = useState(false);
   const ctaRef = useRef<HTMLDivElement>(null);
 
@@ -236,6 +231,39 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
       qty: isUnique ? 1 : qty,
     });
     setAdded(true);
+  }
+
+  async function handleCep(e: FormEvent) {
+    e.preventDefault();
+    const digits = cep.replace(/\D/g, "");
+    if (digits.length !== 8) {
+      setShipping(null);
+      setCepError("Digite um CEP com 8 números.");
+      return;
+    }
+    setCepError("");
+    setShippingLoading(true);
+    setShipping(null);
+    try {
+      const res = await fetch("/api/shipping/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cep: digits,
+          items: [{ qty: isUnique ? 1 : qty, unitPrice: price }],
+        }),
+      });
+      const data = (await res.json()) as { shipping?: ShippingOption[]; error?: string };
+      if (!res.ok) {
+        setCepError(data.error ?? "Não foi possível calcular o frete.");
+        return;
+      }
+      setShipping(data.shipping ?? []);
+    } catch {
+      setCepError("Não foi possível calcular o frete. Tente novamente.");
+    } finally {
+      setShippingLoading(false);
+    }
   }
 
   const hasDiscount = Boolean(compareAt && discount);
@@ -532,7 +560,55 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
         </a>
       </div>
 
-      <ShippingEstimator items={shippingItems} />
+      <form onSubmit={handleCep} className="rounded-2xl border border-gray-200 p-4 dark:border-zinc-800" noValidate>
+        <label htmlFor="cep" className="text-sm font-bold text-gray-900 dark:text-white">
+          Calcule prazo e frete
+        </label>
+        <div className="mt-2 flex gap-2">
+          <input
+            id="cep"
+            inputMode="numeric"
+            autoComplete="postal-code"
+            placeholder="00000-000"
+            maxLength={9}
+            value={cep}
+            onChange={(e) => {
+              const d = e.target.value.replace(/\D/g, "").slice(0, 8);
+              setCep(d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d);
+            }}
+            aria-invalid={Boolean(cepError)}
+            aria-describedby={cepError ? "cep-error" : undefined}
+            className="h-12 min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-4 font-mono text-sm text-gray-900 outline-none focus:border-dino-red focus:ring-2 focus:ring-dino-red/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+          />
+          <button
+            type="submit"
+            disabled={shippingLoading}
+            className="h-12 rounded-xl bg-gray-900 px-5 text-sm font-black text-white transition hover:bg-dino-red disabled:opacity-60 dark:bg-white dark:text-zinc-950 dark:hover:bg-dino-red dark:hover:text-white"
+          >
+            {shippingLoading ? "Calculando…" : "Calcular"}
+          </button>
+        </div>
+        {cepError && (
+          <p id="cep-error" role="alert" className="mt-2 text-xs font-semibold text-dino-red">
+            {cepError}
+          </p>
+        )}
+        {shipping && (
+          <ul className="mt-3 divide-y divide-gray-100 text-sm dark:divide-zinc-800" aria-live="polite">
+            {shipping.map((opt) => (
+              <li key={opt.id} className="flex items-center justify-between gap-3 py-2">
+                <span>
+                  <span className="block font-semibold text-gray-900 dark:text-white">{opt.name}</span>
+                  <span className="block text-xs text-gray-500 dark:text-zinc-400">{opt.time}</span>
+                </span>
+                <span className="font-mono font-bold text-gray-900 dark:text-white">
+                  {opt.price === 0 ? "Grátis" : formatBRL(opt.price)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </form>
 
       <ul className="grid gap-4 border-t border-gray-100 pt-5 dark:border-zinc-800">
         <TrustItem
