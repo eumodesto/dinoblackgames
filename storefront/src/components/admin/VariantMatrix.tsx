@@ -41,7 +41,7 @@ const money2 = (n: number) => String(Math.max(0, Math.round(n * 100) / 100));
 function applyOp(v: VariantRow, field: Field, op: Op, raw: number): string {
   if (op === "clear") return "";
   const price = Number(v.price) || 0;
-  if (field === "maxInstallments") return String(Math.min(12, Math.max(1, Math.trunc(raw) || 1)));
+  if (field === "maxInstallments") return String(Math.min(12, Math.max(0, Math.trunc(raw) || 0)));
   if (field === "stock" || field === "minStock") {
     const cur = Math.trunc(Number(v[field]) || 0);
     const n = op === "inc_abs" ? cur + raw : op === "dec_abs" ? cur - raw : raw;
@@ -144,7 +144,7 @@ export function VariantMatrix({ variants, options, media, extras, hasOptions, on
       </>,
       stock: <input aria-label={`Estoque de ${label(v)}`} className={cell} type="number" min="0" value={v.stock} onChange={(e) => onPatch(v.key, { stock: e.target.value })} />,
       minStock: <input aria-label={`Estoque mínimo de ${label(v)}`} className={cell} type="number" min="0" value={v.minStock} onChange={(e) => onPatch(v.key, { minStock: e.target.value })} />,
-      maxInstallments: <input aria-label={`Parcelas de ${label(v)}`} className={cell} type="number" min="1" max="12" value={v.maxInstallments} onChange={(e) => onPatch(v.key, { maxInstallments: e.target.value })} />,
+      maxInstallments: <input aria-label={`Parcelas de ${label(v)}`} className={cell} type="number" min="0" max="12" title="0 = sem parcelamento" value={v.maxInstallments} onChange={(e) => onPatch(v.key, { maxInstallments: e.target.value })} />,
     };
   };
 

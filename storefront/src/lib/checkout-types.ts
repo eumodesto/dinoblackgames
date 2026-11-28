@@ -101,7 +101,7 @@ export type OrderRequest = {
   marketingOptIn?: boolean;
 };
 
-export type OrderCreated = { number: string; token: string; total: number; subtotal: number; discount: number; shipping: number };
+export type OrderCreated = { number: string; token: string; total: number; subtotal: number; discount: number; shipping: number; /** Teto de parcelas deste pedido (loja e cadastro de cada produto; 1 = só à vista). */ maxInstallments?: number };
 
 export type PaymentDto = {
   status: "pending" | "authorized" | "paid" | "failed" | "expired" | "refunded";

@@ -66,7 +66,7 @@ export function validateBulk(raw: unknown): { ok: true; ids: string[]; params: B
     }
     case "installments": {
       const count = num(p.count);
-      return Number.isInteger(count) && count >= 1 && count <= 12 ? { ok: true, ids, params: { action, count } } : { ok: false, error: "O parcelamento vai de 1 a 12x." };
+      return Number.isInteger(count) && count >= 0 && count <= 12 ? { ok: true, ids, params: { action, count } } : { ok: false, error: "O parcelamento vai de 0 (sem parcelamento) a 12x." };
     }
     case "price": {
       const mode = p.mode as PriceMode;

@@ -29,7 +29,8 @@ function PaymentLines({ product }: { product: ProductCard }) {
       )}
       {installments >= 2 && (
         <p className="truncate text-zinc-400">
-          ou {installments}x de <span className="font-mono text-zinc-200">{formatBRL(installmentValue(product.price, installments))}</span>
+          ou {installments}x de <span className="font-mono text-zinc-200">{formatBRL(product.installmentAmount ?? installmentValue(product.price, installments))}</span>
+          {product.interestFree === false ? <span className="text-amber-300"> c/ juros</span> : <span className="text-emerald-400/90"> s/ juros</span>}
         </p>
       )}
     </div>

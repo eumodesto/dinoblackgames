@@ -177,7 +177,8 @@ export async function createOrder(req: OrderRequest): Promise<OrderCreated> {
     const r = row.order_result;
     // O pedido já foi persistido; e-mails e webhooks saem depois da resposta e nunca desfazem a compra.
     notifyLater("order.created", r.number);
-    return { number: r.number, token: r.token, total: Number(r.total), subtotal: Number(r.subtotal), discount: Number(r.discount), shipping: Number(r.shipping) };
+    const maxInstallments = await orderInstallmentLimit(await getSql(), r.number, (await getMpSettings()).maxInstallments).catch(() => undefined);
+    return { number: r.number, token: r.token, total: Number(r.total), subtotal: Number(r.subtotal), discount: Number(r.discount), shipping: Number(r.shipping), maxInstallments };
   } catch (e) {
     throw translateDbError(e);
   }
@@ -226,6 +227,21 @@ type PaymentRow = {
   installments: number;
   provider_data: { qrCode?: string; qrCodeBase64?: string; ticketUrl?: string; barcode?: string; expiresAt?: string };
 };
+
+/**
+ * Teto de parcelas do pedido: o menor entre o limite da loja e o de cada produto do carrinho.
+ * Produto cadastrado com 0 parcelas (sem parcelamento) deixa o pedido só à vista.
+ */
+async function orderInstallmentLimit(sql: Awaited<ReturnType<typeof getSql>>, orderNumber: string, storeMax: number) {
+  const [row] = await sql.query<{ m: number | null }>(
+    `select min(coalesce(v.max_installments, 10))::int as m
+       from order_items oi join orders o on o.id = oi.order_id
+       left join product_variants v on v.id = oi.variant_id
+      where o.number = $1`,
+    [orderNumber],
+  );
+  return Math.max(1, Math.min(storeMax, row?.m ?? storeMax));
+}
 
 async function loadOrder(number: string, token: string) {
   if (!/^DB-\d{3,10}$/.test(number) || !/^[0-9a-f-]{36}$/i.test(token)) throw new CheckoutError("Pedido não encontrado.", 404);
@@ -394,7 +410,10 @@ export async function payOrder(number: string, token: string, form: Record<strin
     [order.id],
   );
   const rt = await getMpRuntime();
-  const body = buildMpBody(order, items.map((i) => ({ name: i.snapshot.name, qty: i.quantity, unitPrice: Number(i.unit_price) })), form, await getMpSettings(), rt);
+  const settings = await getMpSettings();
+  // O cartão nunca passa do teto do pedido (produto sem parcelamento = à vista), mesmo que o navegador peça mais.
+  const limited = { ...settings, maxInstallments: await orderInstallmentLimit(sql, order.number, settings.maxInstallments) };
+  const body = buildMpBody(order, items.map((i) => ({ name: i.snapshot.name, qty: i.quantity, unitPrice: Number(i.unit_price) })), form, limited, rt);
 
   // Mesmo pedido + mesma tentativa + mesmo corpo = mesma chave: o Mercado Pago não cobra duas vezes um clique repetido.
   const attempt = (await sql.query<{ n: number }>("select count(*)::int as n from payments where order_id = $1::uuid", [order.id]))[0].n;

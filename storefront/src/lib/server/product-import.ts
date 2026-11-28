@@ -318,7 +318,7 @@ async function prepare(csv: string): Promise<{ analysis: ImportAnalysis; prepare
         else cash = n === 0 ? null : n;
       }
       const inst = intCell(g.row, "parcelas_max", c.parcelas_max, 12);
-      if (inst !== null && inst < 1) errors.push(at(g.row, "parcelas_max deve ficar entre 1 e 12."));
+      if (inst !== null && inst < 0) errors.push(at(g.row, "parcelas_max deve ficar entre 0 (sem parcelamento) e 12."));
       const vsku = c.sku_variacao ?? "";
       if (vsku && !/^[A-Za-z0-9._-]{3,60}$/.test(vsku)) errors.push(at(g.row, `sku_variacao “${vsku}” inválido.`));
       vs.push({

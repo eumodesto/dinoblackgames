@@ -255,7 +255,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
       const price = num(v.price), compare = num(v.compareAt), cash = num(v.cashPrice);
       return {
         options: v.options, price, compareAt: compare > price ? compare : null, available: Math.max(0, Math.trunc(num(v.stock))),
-        cashPrice: extras && cash > 0 && cash < price ? cash : null, image: extras && v.imageUrl ? v.imageUrl : null, maxInstallments: num(v.maxInstallments) || 10,
+        cashPrice: extras && cash > 0 && cash < price ? cash : null, image: extras && v.imageUrl ? v.imageUrl : null, maxInstallments: String(v.maxInstallments ?? "").trim() === "" ? 10 : num(v.maxInstallments),
       };
     });
     const available = rows.reduce((sum, r) => sum + r.available, 0);
@@ -271,7 +271,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
       price, compareAt, discount: compareAt ? Math.round((1 - price / compareAt) * 100) : null, available, inStock: available > 0,
       soldCount: saved?.soldCount ?? 0, rating: saved?.rating ?? null,
       warrantyMonths: num(form.warrantyMonths) || 12, warrantyText: form.warrantyText?.trim() || null,
-      maxInstallments: Math.max(1, ...rows.map((r) => r.maxInstallments)),
+      maxInstallments: Math.max(0, ...rows.map((r) => r.maxInstallments)),
       gallery: media.map((m) => ({ src: m.url, alt: m.alt || form.name || "", ...(photoAxis.id && m.optionValue && photoAxis.values.some((v) => v.label === m.optionValue) ? { optionValue: m.optionValue } : {}) })),
       imageOption: photoAxis.id,
       options: usable.map((o) => {

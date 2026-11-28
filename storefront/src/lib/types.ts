@@ -13,8 +13,12 @@ export type ProductCard = {
   available?: number;
   /** Preço no Pix, quando cadastrado e menor que o preço. */
   cashPrice?: number | null;
-  /** Parcelas sem juros (o card mostra quando for mais de 1). */
+  /** Parcela máxima (o card mostra quando for mais de 1). */
   maxInstallments?: number;
+  /** Valor da parcela máxima com os juros reais do Mercado Pago. */
+  installmentAmount?: number | null;
+  /** A parcela máxima sai sem juros. */
+  interestFree?: boolean;
 };
 
 export type CategoryCard = {

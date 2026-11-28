@@ -56,8 +56,9 @@ function parseVariants(body: Record<string, unknown>, shared: { weightGrams: num
     const options = Object.fromEntries(Object.entries((v.options ?? {}) as Record<string, unknown>).map(([k, val]) => [text(k), text(val)]).filter(([k, val]) => k && val));
     const price = money(v.price, `Preço da variação ${index + 1}`);
     const compare = v.compareAt === "" || v.compareAt == null ? null : money(v.compareAt, "Preço original");
-    const installments = Number(v.maxInstallments) || 10;
-    if (installments < 1 || installments > 12) throw new CheckoutError("Parcelas devem ficar entre 1 e 12.");
+    // 0 = produto sem parcelamento (só à vista); vazio = 10, o padrão.
+    const installments = v.maxInstallments === "" || v.maxInstallments == null ? 10 : Number(v.maxInstallments);
+    if (!Number.isInteger(installments) || installments < 0 || installments > 12) throw new CheckoutError("Parcelas devem ficar entre 0 (sem parcelamento) e 12.");
     const extra: Pick<Variant, "cashPrice" | "imageUrl"> = {};
     if ("cashPrice" in v) {
       const cash = v.cashPrice === "" || v.cashPrice == null ? null : money(v.cashPrice, `Preço no Pix da variação ${index + 1}`);

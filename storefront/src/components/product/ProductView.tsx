@@ -12,7 +12,7 @@ import { LeadVisitPing, SoldOutPopup } from "@/components/product/SoldOutPopup";
 import type { ProductDetail } from "@/lib/server/catalog";
 import { WA_SELL_USED } from "@/lib/whatsapp";
 
-export type RelatedCard = { id: string; slug: string; name: string; price: number; compareAt: number | null; badge: string | null; discount: number | null; image: string; cashPrice?: number | null; maxInstallments?: number };
+export type RelatedCard = { id: string; slug: string; name: string; price: number; compareAt: number | null; badge: string | null; discount: number | null; image: string; cashPrice?: number | null; maxInstallments?: number; installmentAmount?: number | null; interestFree?: boolean };
 
 const CONDITION_LABEL: Record<string, string> = {
   novo: "Novo",
@@ -84,6 +84,7 @@ export function ProductView({ product, relatedCards = [], preview = false, draft
     warrantyMonths: product.warrantyMonths,
     warrantyText: product.warrantyText,
     maxInstallments: product.maxInstallments,
+    installmentPlan: product.installmentPlan,
     options: product.options,
     variants: product.variants,
     imageOption: product.imageOption,

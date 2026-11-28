@@ -33,6 +33,8 @@ export default async function HomePage() {
     image: p.image,
     cashPrice: p.cashPrice,
     maxInstallments: p.maxInstallments,
+    installmentAmount: p.installmentAmount,
+    interestFree: p.interestFree,
   });
 
   return (

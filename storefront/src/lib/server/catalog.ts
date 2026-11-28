@@ -9,6 +9,7 @@ import { customStatusSupported, extendedStatusesSupported } from "./status-suppo
 import { getStatusConfig } from "./order-status-config";
 import { resolveStatus, statusChoices } from "@/lib/order-status-config";
 import { mediaOptionSupported, optionTypesSupported, variantExtrasSupported } from "./variant-support";
+import { getInstallmentPlan, maxInstallmentOption, type InstallmentPlan } from "./installments";
 import { isDisplay, resolveImageOption, type OptionDisplay } from "@/lib/variant-options";
 
 // ---------------------------------------------------------------------------
@@ -36,8 +37,12 @@ export type ProductListing = {
   facets: Record<string, string[]>;
   /** Menor preço no Pix cadastrado (só quando é menor que o preço). */
   cashPrice: number | null;
-  /** Maior número de parcelas sem juros cadastrado nas variações. */
+  /** Parcela máxima possível (cadastro do produto, limite da loja e tabela do Mercado Pago). */
   maxInstallments: number;
+  /** Valor de cada parcela na parcela máxima, já com os juros reais do gateway (null = só à vista). */
+  installmentAmount: number | null;
+  /** A parcela máxima sai sem juros para o cliente. */
+  interestFree: boolean;
 };
 
 export type CategoryCard = {
@@ -108,6 +113,8 @@ export type ProductDetail = {
   warrantyMonths: number;
   warrantyText: string | null;
   maxInstallments: number;
+  /** Tabela de juros do Mercado Pago para montar o parcelamento na página. */
+  installmentPlan?: InstallmentPlan;
   gallery: GalleryImage[];
   /** Código da opção que comanda as fotos (ex.: "color"); null = galeria única. */
   imageOption: string | null;
@@ -172,6 +179,8 @@ function toListing(r: ListingRow): ProductListing {
     facets: r.facets ?? {},
     cashPrice: null,
     maxInstallments: 10,
+    installmentAmount: null,
+    interestFree: true,
   };
 }
 
@@ -186,11 +195,19 @@ async function withPayment(items: ProductListing[]): Promise<ProductListing[]> {
     [`{${items.map((i) => i.id).join(",")}}`],
   );
   const byId = new Map(rows.map((r) => [r.product_id, r]));
+  const plan = await getInstallmentPlan();
   return items.map((item) => {
     const r = byId.get(item.id);
-    if (!r) return item;
-    const cash = r.cash == null ? null : Number(r.cash);
-    return { ...item, cashPrice: cash != null && cash > 0 && cash < item.price ? cash : null, maxInstallments: Math.max(1, Number(r.inst) || 10) };
+    const cash = r?.cash == null ? null : Number(r.cash);
+    // 0 no cadastro = sem parcelamento (o card não mostra parcelas).
+    const top = maxInstallmentOption(plan, item.price, r?.inst == null ? 10 : Number(r.inst));
+    return {
+      ...item,
+      cashPrice: cash != null && cash > 0 && cash < item.price ? cash : null,
+      maxInstallments: top?.installments ?? 1,
+      installmentAmount: top?.amount ?? null,
+      interestFree: top?.interestFree ?? true,
+    };
   });
 }
 
@@ -558,6 +575,7 @@ export async function getProductBySlug(slug: string, opts: { preview?: boolean }
     warrantyMonths: product.warranty_months,
     warrantyText: product.warranty_text,
     maxInstallments: maxInstallments[0]?.m ?? 10,
+    installmentPlan: await getInstallmentPlan(),
     gallery: media.map((m) => ({ src: m.url, alt: m.alt, position: m.crop ?? undefined, ...(m.option_value ? { optionValue: m.option_value } : {}) })),
     imageOption: mediaOptions ? resolveImageOption(product.image_option ?? null, options) : null,
     options,

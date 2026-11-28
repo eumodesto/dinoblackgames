@@ -684,7 +684,7 @@ export function CheckoutView() {
                 <fieldset className="space-y-2">
                   <legend className="mb-1 text-sm font-bold text-gray-900 dark:text-white">Forma de pagamento</legend>
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {([{ id: "pix", label: "Pix", hint: "Aprovação na hora" }, { id: "credit_card", label: "Cartão de crédito", hint: (cfg?.maxInstallments ?? 10) > 1 ? `Em até ${cfg?.maxInstallments ?? 10}x` : "À vista" }, { id: "debit_card", label: "Cartão de débito", hint: "À vista" }] as const).filter((option) => enabledMethods.includes(option.id)).map((option) => (
+                    {([{ id: "pix", label: "Pix", hint: "Aprovação na hora" }, { id: "credit_card", label: "Cartão de crédito", hint: (order?.maxInstallments ?? cfg?.maxInstallments ?? 10) > 1 ? `Em até ${order?.maxInstallments ?? cfg?.maxInstallments ?? 10}x` : "À vista" }, { id: "debit_card", label: "Cartão de débito", hint: "À vista" }] as const).filter((option) => enabledMethods.includes(option.id)).map((option) => (
                       <label key={option.id} className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3 text-sm transition ${paymentMethod === option.id ? "border-dino-red bg-dino-red/5" : "border-gray-200 hover:border-gray-300 dark:border-zinc-800"}`}>
                         <input type="radio" name="payment-method" value={option.id} checked={paymentMethod === option.id} onChange={() => setPaymentMethod(option.id)} className="mt-1" />
                         <span><span className="block font-bold text-gray-900 dark:text-white">{option.label}</span><span className="block text-xs text-gray-500 dark:text-zinc-400">{option.hint}</span></span>
@@ -713,7 +713,7 @@ export function CheckoutView() {
                 </div>
                 {payError && <p role="alert" className="rounded-xl border border-dino-red/40 bg-dino-red/10 p-3 text-sm font-semibold text-dino-red">{payError}</p>}
                 {cfg?.publicKey ? (
-                  <PaymentBrick method={paymentMethod} publicKey={cfg.publicKey} amount={order?.total ?? total} email={customer.email} maxInstallments={cfg.maxInstallments} onSubmit={pay} />
+                  <PaymentBrick method={paymentMethod} publicKey={cfg.publicKey} amount={order?.total ?? total} email={customer.email} maxInstallments={order?.maxInstallments ?? cfg.maxInstallments} onSubmit={pay} />
                 ) : (
                   <p role="alert" className="rounded-xl border border-amber-400/50 bg-amber-400/10 p-3 text-sm font-semibold text-amber-800 dark:text-amber-300">Pagamento indisponível: chave pública do Mercado Pago não configurada.</p>
                 )}

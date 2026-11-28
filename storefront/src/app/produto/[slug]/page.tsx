@@ -70,6 +70,8 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
     image: p.image,
     cashPrice: p.cashPrice,
     maxInstallments: p.maxInstallments,
+    installmentAmount: p.installmentAmount,
+    interestFree: p.interestFree,
   }));
 
   return <ProductView product={product} relatedCards={relatedCards} preview={preview} />;

@@ -5,7 +5,8 @@ import ShippingEstimator from "@/components/shipping/ShippingEstimator";
 import type { CartItemInput } from "@/lib/checkout-types";
 import { useCart } from "@/components/cart-provider";
 import { track } from "@/lib/analytics-client";
-import { formatBRL, installmentValue, type ProductCard } from "@/lib/types";
+import { formatBRL, type ProductCard } from "@/lib/types";
+import { installmentOptions, type InstallmentPlan } from "@/lib/installments";
 import { WhatsAppIcon } from "@/components/icons/social-icons";
 import { waLink } from "@/lib/whatsapp";
 import { colorSwatch, isColorOption, isHex, type AddonLine, type AddonSelection, type OptionDisplay } from "@/lib/variant-options";
@@ -31,6 +32,47 @@ const CONDITION_LABEL: Record<string, string> = {
 type OptionValue = { label: string; available: boolean; swatch?: string | null; price?: number };
 type ProductOption = { id: string; name: string; display?: OptionDisplay; values: OptionValue[] };
 
+/**
+ * Parcelamento na página do produto: a maior parcela (com os juros reais do Mercado Pago) e a tabela completa.
+ * Produto cadastrado com 0 ou 1 parcela não mostra nada (só à vista).
+ */
+function InstallmentInfo({ price, productMax, plan }: { price: number; productMax: number; plan?: InstallmentPlan }) {
+  const [open, setOpen] = useState(false);
+  const options = installmentOptions(plan ?? { rates: Array.from({ length: 12 }, () => 0), max: 12, source: "fallback" }, price, productMax);
+  if (options.length < 2) return null;
+  const top = options[options.length - 1];
+  return (
+    <div className="mt-1 text-sm text-gray-600 dark:text-zinc-400">
+      ou {top.installments}x de <strong className="text-gray-900 dark:text-white">{formatBRL(top.amount)}</strong>{" "}
+      {top.interestFree ? "sem juros" : <>com juros <span className="text-xs">(total {formatBRL(top.total)})</span></>}
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="ml-2 text-xs font-bold text-dino-red underline-offset-2 hover:underline">
+        {open ? "Fechar parcelamento" : "Ver parcelamento"}
+      </button>
+      {open && (
+        <div className="mt-3 overflow-hidden rounded-xl border border-gray-200 bg-white text-xs dark:border-zinc-800 dark:bg-zinc-950">
+          <table className="w-full">
+            <caption className="sr-only">Parcelamento no cartão de crédito</caption>
+            <tbody className="divide-y divide-gray-100 dark:divide-zinc-800">
+              {options.map((o) => (
+                <tr key={o.installments}>
+                  <td className="px-3 py-1.5 font-bold text-gray-900 dark:text-white">{o.installments}x</td>
+                  <td className="px-3 py-1.5 font-mono text-gray-900 dark:text-white">{formatBRL(o.amount)}</td>
+                  <td className={`px-3 py-1.5 text-right ${o.interestFree ? "font-bold text-emerald-700 dark:text-emerald-400" : "text-gray-500 dark:text-zinc-400"}`}>
+                    {o.interestFree ? "sem juros" : `total ${formatBRL(o.total)}`}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="border-t border-gray-100 px-3 py-2 text-[11px] text-gray-500 dark:border-zinc-800 dark:text-zinc-500">
+            Cartão de crédito pelo Mercado Pago. O valor final aparece no checkout e pode variar conforme o cartão.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export type BuyBoxProduct = {
   id: string;
   slug: string;
@@ -50,6 +92,8 @@ export type BuyBoxProduct = {
   warrantyMonths: number;
   warrantyText: string | null;
   maxInstallments: number;
+  /** Juros reais do Mercado Pago; sem ele, vale "sem juros" até o máximo do produto. */
+  installmentPlan?: InstallmentPlan;
   options: ProductOption[];
   /** Uma entrada por variação vendável (preço e estoque próprios). */
   variants?: { options: Record<string, string>; price: number; compareAt: number | null; available: number; cashPrice?: number | null; image?: string | null }[];
@@ -300,10 +344,7 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
         {addonsTotal > 0 && (
           <div className="mt-1 text-xs font-semibold text-gray-600 dark:text-zinc-400">Inclui {formatBRL(addonsTotal)} em adicionais</div>
         )}
-        <div className="mt-1 text-sm text-gray-600 dark:text-zinc-400">
-          ou {product.maxInstallments}x de{" "}
-          <strong className="text-gray-900 dark:text-white">{formatBRL(installmentValue(price, product.maxInstallments))}</strong> sem juros
-        </div>
+        <InstallmentInfo price={price} productMax={product.maxInstallments} plan={product.installmentPlan} />
       </div>
       )}
 
