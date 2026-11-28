@@ -26,6 +26,7 @@ export async function GET(request: Request) {
     carrier: first(url.searchParams.get("carrier")),
     from: first(url.searchParams.get("from")),
     to: first(url.searchParams.get("to")),
+    origin: first(url.searchParams.get("origem")),
     limit: 100,
     offset: 0,
   });

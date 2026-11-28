@@ -3,6 +3,7 @@ import { getSql } from "./sql";
 import { extendedStatusesSupported } from "./status-support";
 import type { Range } from "./analytics";
 import { getReminderStats, type ReminderStats } from "./email-tracking";
+import { isLegacySql } from "@/lib/legacy-orders";
 
 /** Indicadores do período escolhido, com o período anterior de mesma duração para comparar. */
 export type PeriodKpis = {
@@ -12,8 +13,20 @@ export type PeriodKpis = {
   /** Receita ÷ pedidos pagos. Nulo sem venda no período. */
   avgTicket: number | null;
   sessions: number;
-  /** Pedidos pagos ÷ sessões. Nulo sem sessão no período. */
+  /** Pedidos pagos feitos no site novo ÷ sessões (importados do site antigo ficam de fora). Nulo sem sessão no período. */
   conversion: number | null;
+};
+
+/** Vendas do site antigo (pedidos importados): total geral e por mês. */
+export type LegacySales = {
+  orders: number;
+  revenue: number;
+  avgTicket: number | null;
+  customers: number;
+  firstAt: string | null;
+  lastAt: string | null;
+  /** Do mais antigo ao mais recente: "AAAA-MM". */
+  months: { month: string; orders: number; revenue: number }[];
 };
 
 export type Kpi = { label: string; value: number | null; previous: number | null; kind: "money" | "int" | "percent" };
@@ -48,6 +61,7 @@ export type DashboardInsights = {
   viewedNotSold: UnsoldView[];
   /** Lembrete de pagamento pendente: envios, cliques e compras depois do e-mail. */
   reminders: ReminderStats;
+  legacy: LegacySales;
 };
 
 /** Abaixo disto, conversão e funil são ruído estatístico: o painel avisa em vez de sugerir tendência. */
@@ -57,11 +71,12 @@ const pct = (a: number, b: number) => (b > 0 ? a / b : null);
 
 async function periodKpis(from: Date, to: Date): Promise<PeriodKpis> {
   const sql = await getSql();
-  const [o] = await sql.query<{ orders: number; paid: number; revenue: string | number }>(
+  const [o] = await sql.query<{ orders: number; paid: number; site_paid: number; revenue: string | number }>(
     `select count(*) filter (where placed_at >= $1::timestamptz and placed_at < $2::timestamptz)::int as orders,
             count(*) filter (where paid_at >= $1::timestamptz and paid_at < $2::timestamptz and status <> 'cancelled')::int as paid,
+            count(*) filter (where paid_at >= $1::timestamptz and paid_at < $2::timestamptz and status <> 'cancelled' and not ${isLegacySql()})::int as site_paid,
             coalesce(sum(total) filter (where paid_at >= $1::timestamptz and paid_at < $2::timestamptz and status <> 'cancelled'), 0) as revenue
-     from orders`,
+     from orders o`,
     [from.toISOString(), to.toISOString()],
   );
   const [s] = await sql.query<{ sessions: number }>(
@@ -78,7 +93,37 @@ async function periodKpis(from: Date, to: Date): Promise<PeriodKpis> {
     paidOrders,
     avgTicket: paidOrders > 0 ? revenue / paidOrders : null,
     sessions,
-    conversion: pct(paidOrders, sessions),
+    conversion: pct(o?.site_paid ?? 0, sessions),
+  };
+}
+
+async function legacySales(): Promise<LegacySales> {
+  const sql = await getSql();
+  const [[t], months] = await Promise.all([
+    sql.query<{ orders: number; revenue: string | number; customers: number; first_at: string | null; last_at: string | null }>(
+      `select count(*)::int as orders, coalesce(sum(total), 0) as revenue,
+              count(distinct lower(coalesce(customer_email, guest_email)))::int as customers,
+              min(paid_at) as first_at, max(paid_at) as last_at
+         from orders o where ${isLegacySql()} and status <> 'cancelled'`,
+    ),
+    sql.query<{ month: string; orders: number; revenue: string | number }>(
+      `select to_char(date_trunc('month', paid_at at time zone 'America/Sao_Paulo'), 'YYYY-MM') as month,
+              count(*)::int as orders, coalesce(sum(total), 0) as revenue
+         from orders o where ${isLegacySql()} and status <> 'cancelled' and paid_at is not null
+        group by 1 order by 1`,
+    ),
+  ]);
+  const orders = t?.orders ?? 0;
+  const revenue = Number(t?.revenue ?? 0);
+  const iso = (v: unknown) => (v ? new Date(String(v)).toISOString() : null);
+  return {
+    orders,
+    revenue,
+    avgTicket: orders > 0 ? revenue / orders : null,
+    customers: t?.customers ?? 0,
+    firstAt: iso(t?.first_at),
+    lastAt: iso(t?.last_at),
+    months: months.map((m) => ({ month: m.month, orders: m.orders, revenue: Number(m.revenue) })),
   };
 }
 
@@ -180,13 +225,14 @@ async function viewedNotSold(range: Range): Promise<UnsoldView[]> {
 export async function getDashboardInsights(range: Range): Promise<DashboardInsights> {
   const span = range.to.getTime() - range.from.getTime();
   const prevFrom = new Date(range.from.getTime() - span);
-  const [cur, prev, actions, stock, unsold, reminders] = await Promise.all([
+  const [cur, prev, actions, stock, unsold, reminders, legacy] = await Promise.all([
     periodKpis(range.from, range.to),
     periodKpis(prevFrom, range.from),
     actionItems(),
     stockHealth(),
     viewedNotSold(range),
     getReminderStats(range.from, range.to).catch((): ReminderStats => ({ sent: 0, failed: 0, clickedOrders: 0, clicks: 0, paidAfter: 0, paidAfterClick: 0, revenueAfter: 0, revenueAfterClick: 0 })),
+    legacySales(),
   ]);
 
   const kpis: Kpi[] = [
@@ -197,5 +243,5 @@ export async function getDashboardInsights(range: Range): Promise<DashboardInsig
     { label: "Conversão", value: cur.conversion, previous: prev.conversion, kind: "percent" },
   ];
 
-  return { range, kpis, smallSample: cur.sessions < MIN_SESSIONS, actions, stock, viewedNotSold: unsold, reminders };
+  return { range, kpis, smallSample: cur.sessions < MIN_SESSIONS, actions, stock, viewedNotSold: unsold, reminders, legacy };
 }

@@ -20,6 +20,12 @@ const PAYMENT_OPTIONS = [
 
 const PAGE_SIZES = [10, 25, 50, 100];
 
+const ORIGIN_OPTIONS = [
+  { value: "", label: "Todas as origens" },
+  { value: "site", label: "Site novo" },
+  { value: "antigo", label: "Site antigo (importados)" },
+];
+
 // Lê o catálogo do banco em tempo de execução. Sem isto o Next tenta pré-renderizar a página
 // durante `next build`, quando não há banco (a Vercel não tem DATABASE_URL no build).
 export const dynamic = "force-dynamic";
@@ -65,6 +71,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
     carrier: valueOf(params, "carrier") || undefined,
     from: valueOf(params, "from") || undefined,
     to: valueOf(params, "to") || undefined,
+    origin: valueOf(params, "origem") || undefined,
     limit,
     offset: (page - 1) * limit,
   });
@@ -81,8 +88,9 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
       </div>
 
       <OrdersFilters
-        initial={{ q: valueOf(params, "q"), status: valueOf(params, "status"), payment: valueOf(params, "payment"), carrier: valueOf(params, "carrier"), from: valueOf(params, "from"), to: valueOf(params, "to"), limit: limit === 25 ? "" : String(limit) }}
+        initial={{ q: valueOf(params, "q"), status: valueOf(params, "status"), payment: valueOf(params, "payment"), carrier: valueOf(params, "carrier"), from: valueOf(params, "from"), to: valueOf(params, "to"), origem: valueOf(params, "origem"), limit: limit === 25 ? "" : String(limit) }}
         pageSizes={PAGE_SIZES}
+        originOptions={ORIGIN_OPTIONS}
         statusOptions={[{ value: "", label: "Todos os status" }, ...filterStatuses.map((d) => ({ value: d.code, label: d.system ? d.label : `${d.label} (personalizado)` }))]}
         paymentOptions={PAYMENT_OPTIONS}
       />

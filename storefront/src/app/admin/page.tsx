@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight, CircleDollarSign, Gauge, Percent, ShoppingBag, Users, type LucideIcon } from "lucide-react";
 import { getFunnel, resolveRange } from "@/lib/server/analytics";
-import { getDashboardInsights, MIN_SESSIONS, type Kpi as KpiData } from "@/lib/server/dashboard";
+import { getDashboardInsights, MIN_SESSIONS, type Kpi as KpiData, type LegacySales } from "@/lib/server/dashboard";
 import { FunnelPanel } from "@/components/admin/FunnelPanel";
 
 function formatBRL(value: number) {
@@ -32,9 +32,10 @@ function delta(kpi: KpiData): { text: string; tone: "up" | "down" | "flat" } {
 }
 
 const KPI_META: Record<string, { icon: LucideIcon; href: string; tone?: "featured" }> = {
-  "Receita": { icon: CircleDollarSign, href: "/admin/pedidos?status=paid", tone: "featured" },
-  "Pedidos pagos": { icon: ShoppingBag, href: "/admin/pedidos?status=paid" },
-  "Ticket médio": { icon: Gauge, href: "/admin/pedidos?status=paid" },
+  // Pagamento aprovado (qualquer etapa: pago, enviado, entregue), como a receita conta.
+  "Receita": { icon: CircleDollarSign, href: "/admin/pedidos?payment=paid", tone: "featured" },
+  "Pedidos pagos": { icon: ShoppingBag, href: "/admin/pedidos?payment=paid" },
+  "Ticket médio": { icon: Gauge, href: "/admin/pedidos?payment=paid" },
   "Sessões": { icon: Users, href: "/admin" },
   "Conversão": { icon: Percent, href: "/admin" },
 };
@@ -56,6 +57,70 @@ function Kpi({ kpi }: { kpi: KpiData }) {
 // Lê o catálogo do banco em tempo de execução. Sem isto o Next tenta pré-renderizar a página
 // durante `next build`, quando não há banco (a Vercel não tem DATABASE_URL no build).
 export const dynamic = "force-dynamic";
+
+const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const monthLabel = (ym: string) => { const [y, m] = ym.split("-"); return `${MONTHS[Number(m) - 1]}/${y.slice(2)}`; };
+const dateBR = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { month: "short", year: "numeric", timeZone: "America/Sao_Paulo" }) : "—");
+
+/** Vendas do site antigo (WooCommerce): total geral e receita por mês, de ponta a ponta, sem depender do período escolhido. */
+function LegacyPanel({ legacy }: { legacy: LegacySales }) {
+  // Todos os meses entre o primeiro e o último, inclusive os sem venda (barra vazia), para o ritmo ficar visível.
+  const byMonth = new Map(legacy.months.map((m) => [m.month, m]));
+  const series: { month: string; orders: number; revenue: number }[] = [];
+  if (legacy.months.length) {
+    const [fy, fm] = legacy.months[0].month.split("-").map(Number);
+    const [ly, lm] = legacy.months.at(-1)!.month.split("-").map(Number);
+    for (let y = fy, m = fm; y < ly || (y === ly && m <= lm); m === 12 ? (y++, m = 1) : m++) {
+      const key = `${y}-${String(m).padStart(2, "0")}`;
+      series.push(byMonth.get(key) ?? { month: key, orders: 0, revenue: 0 });
+    }
+  }
+  const max = Math.max(1, ...series.map((m) => m.revenue));
+  const best = series.reduce((a, b) => (b.revenue > a.revenue ? b : a), series[0]);
+  const stats = [
+    { label: "Pedidos pagos", value: nf.format(legacy.orders) },
+    { label: "Receita", value: formatBRL(legacy.revenue) },
+    { label: "Ticket médio", value: legacy.avgTicket === null ? "—" : formatBRL(legacy.avgTicket) },
+    { label: "Clientes", value: nf.format(legacy.customers) },
+  ];
+  return (
+    <section className="gd-panel" aria-labelledby="legacy-title">
+      <header className="gd-panel-head">
+        <div><h2 id="legacy-title">Histórico do site antigo</h2><p>Pedidos pagos importados do WooCommerce · {dateBR(legacy.firstAt)} a {dateBR(legacy.lastAt)}</p></div>
+        <Link href="/admin/pedidos?origem=antigo" style={{ fontSize: 12, fontWeight: 700 }}>Ver pedidos</Link>
+      </header>
+      <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
+        {stats.map((m) => (
+          <div key={m.label} style={{ padding: "10px 12px", borderRadius: 14, background: "var(--gd-card-light)" }}>
+            <small style={{ color: "var(--gd-muted)", fontWeight: 650 }}>{m.label}</small>
+            <strong style={{ display: "block", fontSize: 22, lineHeight: 1.2 }}>{m.value}</strong>
+          </div>
+        ))}
+      </div>
+      {series.length > 1 && (
+        <figure style={{ margin: "14px 0 0" }}>
+          <figcaption style={{ color: "var(--gd-muted)", fontSize: 12, marginBottom: 8 }}>
+            Receita por mês{best && best.revenue > 0 ? ` · melhor mês: ${monthLabel(best.month)} (${formatBRL(best.revenue)})` : ""}
+          </figcaption>
+          <div role="list" aria-label="Receita por mês do site antigo" style={{ display: "flex", alignItems: "flex-end", gap: 3, height: 96 }}>
+            {series.map((m) => (
+              <div key={m.month} role="listitem" title={`${monthLabel(m.month)}: ${formatBRL(m.revenue)} · ${m.orders} ${m.orders === 1 ? "pedido" : "pedidos"}`}
+                aria-label={`${monthLabel(m.month)}: ${formatBRL(m.revenue)}, ${m.orders} ${m.orders === 1 ? "pedido" : "pedidos"}`}
+                style={{ flex: 1, minWidth: 4, height: `${Math.max(m.revenue > 0 ? 4 : 1, (m.revenue / max) * 100)}%`, borderRadius: "4px 4px 0 0",
+                  background: m.revenue > 0 ? "var(--gd-teal)" : "var(--gd-card-light)" }} />
+            ))}
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", color: "var(--gd-muted)", fontSize: 11, marginTop: 4 }}>
+            <span>{monthLabel(series[0].month)}</span><span>{monthLabel(series.at(-1)!.month)}</span>
+          </div>
+        </figure>
+      )}
+      <p style={{ margin: "10px 0 0", color: "var(--gd-muted)", fontSize: 11 }}>
+        Esses pedidos também entram em Receita e Pedidos pagos acima quando o pagamento cai no período escolhido, mas não na conversão (as visitas do site antigo não foram registradas aqui).
+      </p>
+    </section>
+  );
+}
 
 const QUICK = [
   { href: "/admin/produtos", label: "Gerenciar produtos", hint: "Catálogo, preços e estoque" },
@@ -84,7 +149,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
         {insights.kpis.map((kpi) => <Kpi key={kpi.label} kpi={kpi} />)}
       </div>
       <p style={{ margin: "-6px 2px 0", color: "var(--gd-muted)", fontSize: 11 }}>
-        {range.label}, comparado com o período imediatamente anterior de mesma duração. Receita conta pedidos pagos no período.
+        {range.label}, comparado com o período imediatamente anterior de mesma duração. Receita conta pedidos pagos no período, inclusive os importados do site antigo (pela data do pagamento); a conversão conta só os feitos no site novo.
       </p>
 
       <section className="gd-panel" aria-labelledby="actions-title">
@@ -132,6 +197,8 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
           “Pagaram depois” conta pedidos pagos após o lembrete, mesmo sem clique (o cliente pode ter voltado por conta própria); “Clicaram e pagaram” é a parte ligada ao botão do e-mail. Alguns provedores abrem os links para checar segurança, então cliques podem incluir verificações automáticas.
         </p>
       </section>
+
+      {insights.legacy.orders > 0 && <LegacyPanel legacy={insights.legacy} />}
 
       <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
         <div style={{ display: "grid", gap: 12, alignContent: "start" }}>

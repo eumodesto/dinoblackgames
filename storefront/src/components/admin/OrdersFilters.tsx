@@ -5,19 +5,20 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { AdminSelect, type SelectOption } from "./AdminSelect";
 
-export type OrdersFilterValues = { q: string; status: string; payment: string; carrier: string; from: string; to: string; limit: string };
+export type OrdersFilterValues = { q: string; status: string; payment: string; carrier: string; from: string; to: string; origem: string; limit: string };
 
 type Props = {
   initial: OrdersFilterValues;
   statusOptions: SelectOption[];
   paymentOptions: SelectOption[];
+  originOptions: SelectOption[];
   pageSizes: number[];
 };
 
-const KEYS: (keyof OrdersFilterValues)[] = ["q", "status", "payment", "carrier", "from", "to", "limit"];
+const KEYS: (keyof OrdersFilterValues)[] = ["q", "status", "payment", "carrier", "from", "to", "origem", "limit"];
 /** Filtros que ficam no painel recolhível (a busca e "por página" ficam sempre à vista). */
-const PANEL: (keyof OrdersFilterValues)[] = ["status", "payment", "carrier", "from", "to"];
-const EMPTY: OrdersFilterValues = { q: "", status: "", payment: "", carrier: "", from: "", to: "", limit: "" };
+const PANEL: (keyof OrdersFilterValues)[] = ["status", "payment", "origem", "carrier", "from", "to"];
+const EMPTY: OrdersFilterValues = { q: "", status: "", payment: "", carrier: "", from: "", to: "", origem: "", limit: "" };
 
 function toQuery(values: OrdersFilterValues) {
   const params = new URLSearchParams();
@@ -30,7 +31,7 @@ function toQuery(values: OrdersFilterValues) {
  * (texto com pequena espera para não consultar a cada tecla; selects e datas na hora).
  * Compacto: busca, "Filtros" (abre o painel com status, pagamento, transportadora e datas), por página e exportar.
  */
-export function OrdersFilters({ initial, statusOptions, paymentOptions, pageSizes }: Props) {
+export function OrdersFilters({ initial, statusOptions, paymentOptions, originOptions, pageSizes }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const current = useSearchParams();
@@ -38,7 +39,8 @@ export function OrdersFilters({ initial, statusOptions, paymentOptions, pageSize
   const [pending, startTransition] = useTransition();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const active = PANEL.filter((k) => values[k]).length;
-  const [open, setOpen] = useState(false);
+  // Chegou com filtro do painel na URL (ex.: link "Ver pedidos" do dashboard): mostra o painel aberto.
+  const [open, setOpen] = useState(() => PANEL.some((k) => initial[k]));
 
   const query = toQuery(values);
   const set = (key: keyof OrdersFilterValues) => (value: string) => setValues((old) => ({ ...old, [key]: value }));
@@ -87,9 +89,10 @@ export function OrdersFilters({ initial, statusOptions, paymentOptions, pageSize
         {pending && <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-600 border-t-dino-red" />}
       </div>
 
-      <div id="orders-filters-panel" hidden={!open} className="mt-3 grid gap-2 border-t border-zinc-800 pt-3 md:grid-cols-2 xl:grid-cols-5">
+      <div id="orders-filters-panel" hidden={!open} className="mt-3 grid gap-2 border-t border-zinc-800 pt-3 md:grid-cols-2 xl:grid-cols-6">
         <AdminSelect options={statusOptions} value={values.status} onValueChange={set("status")} aria-label="Filtrar por status" />
         <AdminSelect options={paymentOptions} value={values.payment} onValueChange={set("payment")} aria-label="Filtrar por pagamento" />
+        <AdminSelect options={originOptions} value={values.origem} onValueChange={set("origem")} aria-label="Filtrar por origem do pedido" />
         <input name="carrier" value={values.carrier} onChange={(event) => set("carrier")(event.target.value)} placeholder="Transportadora" aria-label="Transportadora" className={text} />
         <div className="flex gap-2 xl:col-span-2">
           <input type="date" name="from" value={values.from} onChange={(event) => set("from")(event.target.value)} aria-label="De" className={`${text} min-w-0 flex-1`} />

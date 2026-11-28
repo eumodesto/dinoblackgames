@@ -1,6 +1,7 @@
 import "server-only";
 import { getSql, type Sql } from "./sql";
 import { decodeEntities } from "@/lib/html-entities";
+import { isLegacySql } from "@/lib/legacy-orders";
 import { EXTENDED_STATUSES, ORDER_TRANSITIONS, isOrderStatus, statusLabel } from "@/lib/order-status";
 import { STATUS_EVENT } from "@/lib/store-events";
 import { notifyLater, notifyCustomStatusLater } from "./notify";
@@ -624,6 +625,8 @@ export type OrderFilters = {
   carrier?: string;
   from?: string;
   to?: string;
+  /** "antigo" = importados do site antigo (WP-); "site" = feitos no site novo. */
+  origin?: string;
   limit?: number;
   offset?: number;
 };
@@ -649,6 +652,8 @@ export async function getOrders(filters: OrderFilters = {}): Promise<OrderSummar
   }
   if (filters.from) add("o.placed_at >= ?::date", filters.from);
   if (filters.to) add("o.placed_at < (?::date + interval '1 day')", filters.to);
+  if (filters.origin === "antigo") where.push(isLegacySql("o"));
+  if (filters.origin === "site") where.push(`not ${isLegacySql("o")}`);
   if (filters.query) {
     const query = `%${filters.query}%`;
     params.push(query, query, query, query);

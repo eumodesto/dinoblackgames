@@ -13,6 +13,7 @@ export const CUSTOMER_FILTERS = [
   { value: "active", label: "Ativos" },
   { value: "blocked", label: "Bloqueados" },
   { value: "unconfirmed", label: "E-mail não confirmado" },
+  { value: "guests", label: "Compraram sem conta" },
 ];
 export const CUSTOMER_SORTS = [
   { value: "", label: "Cadastro mais recente" },

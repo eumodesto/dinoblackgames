@@ -4,6 +4,7 @@ import { getSql } from "./sql";
 import { customStatusSupported } from "./status-support";
 import { resendAuthReady, sendPasswordReset } from "./auth-emails";
 import { authRequest } from "./supabase-auth";
+import { isLegacySql } from "@/lib/legacy-orders";
 
 /**
  * Clientes da loja = contas do Supabase (auth.users + profiles). Os pedidos de um cliente são os da conta e também os feitos
@@ -94,6 +95,64 @@ export async function listCustomers(query: CustomerListQuery = {}): Promise<{ ro
       spent: Number(r.spent ?? 0),
       lastOrderAt: r.last_order_at ? new Date(String(r.last_order_at)).toISOString() : null,
       lastSeenAt: r.last_seen_at ? new Date(String(r.last_seen_at)).toISOString() : null,
+    })),
+  };
+}
+
+/** Comprador sem conta: e-mail que só aparece em pedidos (ex.: os importados do site antigo, ou compras como convidado). */
+export type GuestBuyer = {
+  email: string; name: string; phone: string | null; purchases: number; orders: number; spent: number;
+  firstOrderAt: string | null; lastOrderAt: string | null; legacyOrders: number;
+};
+
+const GUEST_SORTS: Record<string, string> = {
+  recent: "last_order_at desc nulls last",
+  spent: "spent desc, last_order_at desc",
+  purchases: "purchases desc, last_order_at desc",
+  last_order: "last_order_at desc nulls last",
+  last_seen: "last_order_at desc nulls last",
+  name: "lower(name)",
+};
+
+/** Agrupa por e-mail os pedidos sem conta cujo e-mail não tem cadastro na loja. Quando a pessoa criar a conta, sai daqui e vai para a lista de contas, com estas compras. */
+export async function listGuestBuyers(query: CustomerListQuery = {}): Promise<{ rows: GuestBuyer[]; total: number }> {
+  const sql = await getSql();
+  const params: unknown[] = [];
+  const q = (query.q ?? "").trim();
+  let having = "";
+  if (q) {
+    params.push(`%${q}%`);
+    params.push(q.replace(/\D/g, ""));
+    having = `where (g.name ilike $1 or g.email ilike $1 or ($2 <> '' and regexp_replace(coalesce(g.phone, ''), '\\D', '', 'g') like '%' || $2 || '%'))`;
+  }
+  const limit = Math.min(Math.max(query.limit ?? 25, 1), 100);
+  const offset = (Math.max(query.page ?? 1, 1) - 1) * limit;
+  const order = GUEST_SORTS[query.sort ?? ""] ?? GUEST_SORTS.recent;
+  const base = `from (
+      select lower(coalesce(o.customer_email, o.guest_email)) as email,
+             (array_agg(o.customer_name order by o.placed_at desc) filter (where coalesce(o.customer_name, '') <> ''))[1] as name,
+             (array_agg(o.customer_phone order by o.placed_at desc) filter (where coalesce(o.customer_phone, '') <> ''))[1] as phone,
+             count(*)::int as orders,
+             count(*) filter (where ${PURCHASE})::int as purchases,
+             coalesce(sum(o.total) filter (where ${PURCHASE}), 0)::numeric as spent,
+             min(o.placed_at) as first_order_at, max(o.placed_at) as last_order_at,
+             count(*) filter (where ${isLegacySql("o")})::int as legacy_orders
+        from orders o
+       where o.user_id is null and coalesce(o.customer_email, o.guest_email) is not null
+         and not exists (select 1 from profiles p where lower(p.email) = lower(coalesce(o.customer_email, o.guest_email)))
+       group by 1
+    ) g ${having}`;
+  const [rows, [{ total }]] = await Promise.all([
+    sql.query<Record<string, unknown>>(`select g.* ${base} order by ${order} limit ${limit} offset ${offset}`, params),
+    sql.query<{ total: number }>(`select count(*)::int as total ${base}`, params),
+  ]);
+  const iso = (v: unknown) => (v ? new Date(String(v)).toISOString() : null);
+  return {
+    total: Number(total),
+    rows: rows.map((r) => ({
+      email: String(r.email ?? ""), name: String(r.name ?? ""), phone: (r.phone as string | null) ?? null,
+      purchases: Number(r.purchases ?? 0), orders: Number(r.orders ?? 0), spent: Number(r.spent ?? 0),
+      firstOrderAt: iso(r.first_order_at), lastOrderAt: iso(r.last_order_at), legacyOrders: Number(r.legacy_orders ?? 0),
     })),
   };
 }
