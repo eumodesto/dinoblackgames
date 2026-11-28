@@ -1,6 +1,7 @@
 import { BULK_LABEL, bulkStatement, idsLiteral, pricePreviewStatements, validateBulk } from "@/lib/bulk-products";
 import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
 import { getSql } from "@/lib/server/sql";
+import { queueBackInStockScan } from "@/lib/server/stock-alerts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,5 +53,6 @@ export const POST = (req: Request) => handle(async () => {
   } catch {
     // a auditoria nunca impede a alteração
   }
+  queueBackInStockScan();
   return json({ ok: true, matched: n });
 });

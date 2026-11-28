@@ -8,7 +8,7 @@ export const ROLE_HINT: Record<AdminRole, string> = {
 };
 
 export const PERMISSIONS = [
-  { key: "orders", label: "Pedidos e clientes", hint: "Ver pedidos, mudar status, envios, trocas e estornos; gerenciar clientes" },
+  { key: "orders", label: "Pedidos e clientes", hint: "Ver pedidos, mudar status, envios, trocas e estornos; gerenciar clientes e leads" },
   { key: "products", label: "Produtos e estoque", hint: "Cadastrar, editar, publicar produtos e tags; galeria de imagens" },
   { key: "categories", label: "Categorias", hint: "Organizar o catálogo e a navegação" },
   { key: "coupons", label: "Cupons", hint: "Criar e editar cupons de desconto" },
@@ -32,6 +32,8 @@ export function requiredPermission(pathname: string): Permission | "users" | nul
     [/^\/api\/admin\/orders(\/|$)/, "orders"],
     [/^\/admin\/clientes(\/|$)/, "orders"],
     [/^\/api\/admin\/customers(\/|$)/, "orders"],
+    [/^\/admin\/leads(\/|$)/, "orders"],
+    [/^\/api\/admin\/leads(\/|$)/, "orders"],
     [/^\/admin\/(produtos|estoque|tags|galeria)(\/|$)/, "products"],
     [/^\/api\/admin\/(products|tags|uploads)(\/|$)/, "products"],
     // A lista da Galeria (só leitura) serve ao seletor de imagens de qualquer tela; editar e excluir exigem Produtos.

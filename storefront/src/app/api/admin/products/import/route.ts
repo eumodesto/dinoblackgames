@@ -1,6 +1,7 @@
 import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
 import { MAX_IMPORT_BYTES } from "@/lib/product-csv";
 import { applyImport, previewImport, templateCsv } from "@/lib/server/product-import";
+import { queueBackInStockScan } from "@/lib/server/stock-alerts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,6 +33,7 @@ export const POST = (req: Request) => handle(async () => {
   if (csv.length > MAX_IMPORT_BYTES * 2) return json({ error: "Arquivo grande demais." }, 413);
   if (body.mode === "apply") {
     const { result, analysis } = await applyImport(csv);
+    queueBackInStockScan();
     return json({ ok: true, result, counts: analysis.counts });
   }
   return json(await previewImport(csv));

@@ -106,3 +106,10 @@ body {
     animation: none;
   }
 }
+
+/* Popup de produto esgotado (SoldOutPopup). */
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes popIn { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  [class*="animate-[popIn"], [class*="animate-[fadeIn"] { animation: none !important; }
+}

@@ -2,6 +2,7 @@ import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
 import { getSql } from "@/lib/server/sql";
 import { getAdminHighlights } from "@/lib/server/highlights";
 import { loadAdminProduct, saveAdminProduct } from "@/lib/server/product-admin";
+import { queueBackInStockScan } from "@/lib/server/stock-alerts";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   return handle(async () => {
@@ -20,7 +21,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const unauthorized = await requireAdminSession();
     if (unauthorized) return unauthorized;
     const { id } = await params;
-    return json(await saveAdminProduct(await readJson(req), id));
+    const saved = await saveAdminProduct(await readJson(req), id);
+    queueBackInStockScan();
+    return json(saved);
   });
 }
 

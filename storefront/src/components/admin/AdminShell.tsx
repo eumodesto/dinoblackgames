@@ -20,7 +20,7 @@ const DOCK: DockItem[] = [
   { href: "/admin/categorias", label: "Categorias", short: "Categ.", icon: Tag },
   { href: "/admin/galeria", label: "Galeria", short: "Galeria", icon: Images },
   { href: "/admin/cupons", label: "Cupons", short: "Cupons", icon: Ticket },
-  { href: "/admin/usuarios", label: "Usuários", short: "Usuários", icon: Users, children: [{ href: "/admin/usuarios", label: "Equipe do painel" }, { href: "/admin/clientes", label: "Clientes" }] },
+  { href: "/admin/usuarios", label: "Usuários", short: "Usuários", icon: Users, children: [{ href: "/admin/usuarios", label: "Equipe do painel" }, { href: "/admin/clientes", label: "Clientes" }, { href: "/admin/leads", label: "Leads" }] },
   { href: "/admin/configuracoes", label: "Configurações", short: "Config.", icon: Settings },
 ];
 

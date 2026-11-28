@@ -86,9 +86,10 @@ export const EMAIL_TEMPLATES: EmailTemplateMeta[] = [
   { key: "used_request_received", audience: "customer", label: "Avaliação de usado recebida", when: "Quando o cliente envia um usado para avaliação (Projeto Drop).",
     defaults: t({ name: "Avaliação de usado recebida", subject: "Recebemos a sua solicitação de avaliação", title: "Recebemos o seu usado",
       body: "<p>Olá! Recebemos os dados do item para avaliação. Nossa equipe responde com a próxima etapa, sem promessa de valor.</p>" }) },
-  { key: "back_in_stock", audience: "customer", label: "Produto disponível novamente", when: "Quando um produto esgotado volta ao estoque.",
-    defaults: t({ name: "Produto disponível novamente", subject: "{{product_name}} voltou ao estoque", title: "Boa notícia!",
-      body: "<p><strong>{{product_name}}</strong> está disponível novamente. Corre, as unidades costumam acabar rápido.</p>", buttonLabel: "Ver produto", buttonUrl: "{{product_url}}" }) },
+  { key: "back_in_stock", audience: "customer", label: "Produto disponível novamente (leads)", when: "Quando um produto esgotado volta ao estoque, para quem pediu aviso no popup ou na página do produto. Mantenha o botão com {{product_url}}: é ele que conta os cliques no relatório de Leads.",
+    defaults: t({ name: "Produto disponível novamente", subject: "Chegou! {{product_name}} voltou ao estoque", title: "Olá, {{name}}! O produto que você queria chegou",
+      body: "<p>Você pediu para ser avisado e cumprimos: <strong>{{product_name}}</strong> está disponível novamente por <strong>{{product_price}}</strong>.</p><p>Normalmente temos apenas uma unidade de cada item, então quem chega primeiro leva. Garanta o seu antes que outra pessoa o faça!</p>",
+      showItems: true, buttonLabel: "Quero garantir o meu", buttonUrl: "{{product_url}}" }) },
 
   // ---------------------------------------------------------------- equipe
   { key: "admin_new_order", audience: "admin", label: "Novo pedido", when: "Quando um cliente faz um pedido.",
@@ -142,7 +143,8 @@ export const EMAIL_VARIABLES: [string, string][] = [
   ["pending_minutes", "Minutos sem pagamento"],
   ["action_url", "Link de confirmação de cadastro ou de nova senha"],
   ["product_name", "Nome do produto (aviso de volta ao estoque)"],
-  ["product_url", "Link do produto (aviso de volta ao estoque)"],
+  ["product_url", "Link do produto (aviso de volta ao estoque; conta o clique no relatório de Leads)"],
+  ["product_price", "Preço atual do produto (aviso de volta ao estoque)"],
   ["site_url", "Endereço da loja"],
   ["role", "Perfil do usuário do painel"],
   ["staff_email", "E-mail do usuário do painel"],

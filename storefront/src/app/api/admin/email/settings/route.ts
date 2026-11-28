@@ -117,7 +117,9 @@ export const POST = (req: Request) => handle(async () => {
   const body = await readJson(req);
   const key = typeof body.template === "string" && EMAIL_TEMPLATE_KEYS.includes(body.template) ? body.template : null;
   if (!key) return json({ error: "Escolha um template válido." }, 400);
-  const sample = sampleEmailData();
+  const base = sampleEmailData();
+  // O aviso de volta ao estoque mostra só o produto (sem totais de pedido), como no envio real.
+  const sample = key === "back_in_stock" ? { ...base, items: base.items.slice(0, 1), totals: undefined } : base;
 
   if (body.action === "preview") {
     const draft = body.draft ? cleanTemplates({ [key]: body.draft })?.[key] : undefined;

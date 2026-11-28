@@ -8,6 +8,7 @@ import { ProductGallery } from "@/components/product/ProductGallery";
 import { VariantImageProvider } from "@/components/product/variant-image";
 import { ProductVideo } from "@/components/product/ProductVideo";
 import { SectionNav } from "@/components/product/SectionNav";
+import { LeadVisitPing, SoldOutPopup } from "@/components/product/SoldOutPopup";
 import type { ProductDetail } from "@/lib/server/catalog";
 import { WA_SELL_USED } from "@/lib/whatsapp";
 
@@ -162,6 +163,10 @@ export function ProductView({ product, relatedCards = [], preview = false, draft
         </div>
       </div>
       </VariantImageProvider>
+
+      {/* Fora da prévia do painel: popup de esgotado e contagem de visita de quem pediu aviso. */}
+      {!preview && !draft && product.available === 0 && <SoldOutPopup productId={product.id} productName={product.name} image={product.gallery[0]?.src} />}
+      {!preview && !draft && <LeadVisitPing productId={product.id} />}
 
       <SectionNav items={nav} className="mt-10" />
 

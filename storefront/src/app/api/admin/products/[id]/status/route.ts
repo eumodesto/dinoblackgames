@@ -1,5 +1,6 @@
 import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
 import { getSql } from "@/lib/server/sql";
+import { queueBackInStockScan } from "@/lib/server/stock-alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     } catch {
       // o registro de auditoria nunca impede a alteração
     }
+    queueBackInStockScan();
     return json({ ok: true, status: rows[0].status });
   });
 }

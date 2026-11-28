@@ -1,6 +1,7 @@
 import { handle, json, requireAdminSession } from "@/lib/server/api";
 import { getAdminOrderDetail, OrderStatusError, updateOrderStatus } from "@/lib/server/catalog";
 import { readJson } from "@/lib/server/api";
+import { queueBackInStockScan } from "@/lib/server/stock-alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       }
       throw error;
     }
+    queueBackInStockScan();
     return json({ ok: true });
   });
 }

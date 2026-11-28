@@ -5,9 +5,10 @@ import { canAccess } from "@/lib/admin-permissions";
 const TABS = [
   { href: "/admin/usuarios", label: "Equipe do painel" },
   { href: "/admin/clientes", label: "Clientes" },
+  { href: "/admin/leads", label: "Leads" },
 ];
 
-/** Abas da seção Usuários (equipe do painel e clientes da loja). Mostra só o que o perfil pode abrir. */
+/** Abas da seção Usuários (equipe do painel, clientes da loja e leads do aviso de estoque). Mostra só o que o perfil pode abrir. */
 export async function UsersSectionTabs({ current }: { current: string }) {
   const admin = await currentAdmin();
   const tabs = TABS.filter((t) => admin && canAccess(admin.access, t.href));
