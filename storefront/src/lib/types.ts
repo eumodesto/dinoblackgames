@@ -18,6 +18,8 @@ export type CategoryCard = {
   slug: string;
   name: string;
   image: string | null;
+  /** Foto de um produto da categoria, usada quando a categoria não tem imagem própria no painel. */
+  productImage?: string | null;
   href: string;
 };
 

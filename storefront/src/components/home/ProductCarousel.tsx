@@ -9,12 +9,70 @@ type ProductCarouselProps = {
   title: string;
   products: ProductCard[];
   viewAllHref?: string;
+  /**
+   * "split" (padrão): foto inteira e sem escurecer em cima, nome e preço compactos numa faixa escura embaixo.
+   * "overlay": versão antiga, com o texto sobre a foto escurecida.
+   */
+  variant?: "split" | "overlay";
 };
+
+/** Card com a foto inteira em cima (fundo claro, sem cortes) e nome + preço numa faixa sombreada embaixo. */
+function SplitCard({ product }: { product: ProductCard }) {
+  return (
+    <a
+      href={`/produto/${product.slug}`}
+      className="group relative flex w-[200px] shrink-0 snap-start flex-col overflow-hidden rounded-[24px] border border-gray-200 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all duration-300 hover:z-10 hover:-translate-y-1.5 hover:border-dino-red/70 hover:shadow-[0_20px_40px_rgba(218,34,48,0.18)] sm:w-[230px] md:w-[245px] dark:border-zinc-800 dark:bg-zinc-950"
+    >
+      <div className="relative aspect-square w-full bg-white">
+        {product.image && (
+          <Image
+            src={product.image}
+            alt={product.name}
+            fill
+            sizes="(min-width: 768px) 245px, (min-width: 640px) 230px, 200px"
+            className="object-contain p-3 transition duration-500 group-hover:scale-105"
+          />
+        )}
+        <div className="pointer-events-none absolute left-3 right-3 top-3 flex items-start justify-between gap-2">
+          {product.badge ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-dino-red to-rose-600 px-2.5 py-0.5 text-[10px] font-black text-white shadow-md shadow-dino-red/30">
+              ★ {product.badge}
+            </span>
+          ) : <span />}
+          {product.discount != null && product.discount > 0 && (
+            <span className="rounded-full bg-gradient-to-r from-rose-600 to-red-600 px-2 py-0.5 text-[10px] font-black text-white shadow-md">
+              −{product.discount}%
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Faixa sombreada: o escuro fica só aqui, a foto continua inteira e clara. */}
+      <div className="relative flex flex-1 flex-col gap-2 bg-gradient-to-b from-zinc-900 to-zinc-950 px-3.5 pb-3.5 pt-3 shadow-[0_-10px_24px_-12px_rgba(0,0,0,0.45)]">
+        <h3 className="line-clamp-2 min-h-[2.5em] text-[13px] font-bold leading-[1.25] text-white transition-colors group-hover:text-rose-300">
+          {product.name}
+        </h3>
+        <div className="mt-auto flex items-end justify-between gap-2">
+          <div className="min-w-0 leading-none">
+            {product.compareAt != null && (
+              <span className="mb-0.5 block font-mono text-[11px] text-zinc-500 line-through">{formatBRL(product.compareAt)}</span>
+            )}
+            <span className="font-mono text-base font-black tracking-tight text-white">{formatBRL(product.price)}</span>
+          </div>
+          <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-sm font-black text-zinc-950 transition-all duration-300 group-hover:bg-dino-red group-hover:text-white">
+            →
+          </span>
+        </div>
+      </div>
+    </a>
+  );
+}
 
 export function ProductCarousel({
   title,
   products,
   viewAllHref = "/loja",
+  variant = "split",
 }: ProductCarouselProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
 
@@ -58,7 +116,7 @@ export function ProductCarousel({
         ref={scrollerRef}
         className="scrollbar-none -mx-4 -mb-12 -mt-4 flex snap-x scroll-pl-4 gap-4 overflow-x-auto px-4 pb-14 pt-4"
       >
-        {products.map((product) => (
+        {products.map((product) => variant === "split" ? <SplitCard key={product.id} product={product} /> : (
           <a
             key={product.id}
             href={`/produto/${product.slug}`}

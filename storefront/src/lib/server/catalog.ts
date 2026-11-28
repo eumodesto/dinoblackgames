@@ -175,8 +175,22 @@ function toListing(r: ListingRow): ProductListing {
 
 export async function getCategories(): Promise<CategoryCard[]> {
   const sql = await getSql();
-  const rows = await sql.query<{ id: string; slug: string; name: string; image_url: string | null; parent_id: string | null }>(
-    "select id, slug, name, image_url, parent_id from categories where is_active order by position, name",
+  // Sem imagem própria, a categoria usa a foto do produto mais vendido (em estoque primeiro) dela ou das subcategorias.
+  const rows = await sql.query<{ id: string; slug: string; name: string; image_url: string | null; parent_id: string | null; product_image: string | null }>(
+    `select c.id, c.slug, c.name, c.image_url, c.parent_id,
+            case when c.image_url is null then (
+              select p.image_url
+                from v_product_listing p
+               where p.image_url is not null and p.visibility <> 'hidden'
+                 and p.category_slug in (
+                   with recursive branch as (
+                     select id, slug from categories where id = c.id
+                     union all
+                     select s.id, s.slug from categories s join branch b on s.parent_id = b.id
+                   ) select slug from branch)
+               order by p.in_stock desc, p.sold_count desc nulls last, p.published_at desc nulls last
+               limit 1) end as product_image
+       from categories c where c.is_active order by c.position, c.name`,
   );
   // Categoria cuja mãe está oculta no admin também some (a árvore inteira abaixo dela).
   const active = new Set(rows.map((r) => r.id));
@@ -187,6 +201,7 @@ export async function getCategories(): Promise<CategoryCard[]> {
       slug: r.slug,
       name: r.name,
       image: r.image_url,
+      productImage: r.product_image,
       href: `/loja?categoria=${r.slug}`,
       parentId: r.parent_id,
     }));
