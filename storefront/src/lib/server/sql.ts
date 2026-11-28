@@ -37,8 +37,16 @@ async function connectPostgres(url: string): Promise<Sql> {
   await client`SELECT 1`;
   return {
     async query<T>(text: string, params: unknown[] = []) {
-      const rows = await client.unsafe(text, params as never[]);
-      return rows as unknown as T[];
+      // Uma consulta por conexão, de cada vez. O pooler do Supabase em modo transação (porta 6543, o certo
+      // para a Vercel) trava quando o driver manda várias consultas em sequência na mesma conexão (pipeline),
+      // o que acontece com consultas em paralelo (Promise.all). Sem fila: espera uma das `max` conexões livrar.
+      const conn = await client.reserve();
+      try {
+        const rows = await conn.unsafe(text, params as never[]);
+        return rows as unknown as T[];
+      } finally {
+        conn.release();
+      }
     },
   };
 }
