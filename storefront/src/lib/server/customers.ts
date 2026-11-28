@@ -57,7 +57,7 @@ export async function listCustomers(query: CustomerListQuery = {}): Promise<{ ro
   const order = SORTS[query.sort ?? ""] ?? SORTS.recent;
 
   const base = `from profiles p
-    left join auth.users u on u.id = p.id
+    left join app_private.auth_users u on u.id = p.id
     left join lateral (
       select count(*)::int as orders,
              count(*) filter (where ${PURCHASE})::int as purchases,
@@ -124,7 +124,7 @@ export async function getCustomerDetail(id: string): Promise<CustomerDetail | nu
   const sql = await getSql();
   const [p] = await sql.query<Record<string, unknown>>(
     `select p.*, u.banned_until, u.email_confirmed_at, u.last_sign_in_at
-       from profiles p left join auth.users u on u.id = p.id where p.id = $1::uuid`,
+       from profiles p left join app_private.auth_users u on u.id = p.id where p.id = $1::uuid`,
     [id],
   );
   if (!p) return null;
