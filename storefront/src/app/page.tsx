@@ -31,6 +31,8 @@ export default async function HomePage() {
     badge: p.badge,
     discount: p.discount,
     image: p.image,
+    cashPrice: p.cashPrice,
+    maxInstallments: p.maxInstallments,
   });
 
   return (

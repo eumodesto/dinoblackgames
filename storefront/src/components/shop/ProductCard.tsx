@@ -1,13 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import { formatBRL } from "@/lib/types";
+import { formatBRL, installmentValue } from "@/lib/types";
 import type { ShopItem } from "@/lib/shop";
-
-const MAX_INSTALLMENTS = 10;
-
-function installmentValue(price: number) {
-  return Math.ceil((price / MAX_INSTALLMENTS) * 100) / 100;
-}
 
 export function ShopProductCard({ product, priority = false }: { product: ShopItem; priority?: boolean }) {
   const isUnique = product.condition === "seminovo" || product.condition === "raridade";
@@ -61,10 +55,17 @@ export function ShopProductCard({ product, priority = false }: { product: ShopIt
             <span className="font-mono text-[11px] text-zinc-400 line-through">{formatBRL(product.compareAt)}</span>
           )}
         </div>
-        <p className="mt-0.5 text-[11px] leading-tight text-white/75">
-          <span className="max-sm:hidden">ou </span>
-          {MAX_INSTALLMENTS}x de {formatBRL(installmentValue(product.price))} sem juros
-        </p>
+        {product.cashPrice != null && (
+          <p className="mt-0.5 text-[11px] font-bold leading-tight text-emerald-300">
+            {formatBRL(product.cashPrice)} no Pix
+          </p>
+        )}
+        {product.maxInstallments >= 2 && (
+          <p className="mt-0.5 text-[11px] leading-tight text-white/75">
+            <span className="max-sm:hidden">ou </span>
+            {product.maxInstallments}x de {formatBRL(installmentValue(product.price, product.maxInstallments))} sem juros
+          </p>
+        )}
 
         <div className="mt-2 hidden items-center justify-end sm:flex">
           <span className="text-xs font-black text-white transition-transform duration-300 group-hover:translate-x-0.5">

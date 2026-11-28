@@ -34,6 +34,10 @@ export type ProductListing = {
   available: number;
   inStock: boolean;
   facets: Record<string, string[]>;
+  /** Menor preço no Pix cadastrado (só quando é menor que o preço). */
+  cashPrice: number | null;
+  /** Maior número de parcelas sem juros cadastrado nas variações. */
+  maxInstallments: number;
 };
 
 export type CategoryCard = {
@@ -166,7 +170,28 @@ function toListing(r: ListingRow): ProductListing {
     available: Number(r.available),
     inStock: r.in_stock,
     facets: r.facets ?? {},
+    cashPrice: null,
+    maxInstallments: 10,
   };
+}
+
+/** Completa os itens da vitrine com o preço no Pix e as parcelas cadastrados nas variações (uma consulta para todos). */
+async function withPayment(items: ProductListing[]): Promise<ProductListing[]> {
+  if (items.length === 0) return items;
+  const sql = await getSql();
+  const extras = await variantExtrasSupported();
+  const rows = await sql.query<{ product_id: string; cash: string | number | null; inst: number | string | null }>(
+    `select product_id, ${extras ? "min(cash_price)" : "null::numeric"} as cash, max(max_installments) as inst
+       from product_variants where is_active and product_id = any($1::uuid[]) group by product_id`,
+    [`{${items.map((i) => i.id).join(",")}}`],
+  );
+  const byId = new Map(rows.map((r) => [r.product_id, r]));
+  return items.map((item) => {
+    const r = byId.get(item.id);
+    if (!r) return item;
+    const cash = r.cash == null ? null : Number(r.cash);
+    return { ...item, cashPrice: cash != null && cash > 0 && cash < item.price ? cash : null, maxInstallments: Math.max(1, Number(r.inst) || 10) };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -353,7 +378,7 @@ async function queryListings(filters: ShopFilters, withTotal: boolean): Promise<
     const [row] = await sql.query<{ n: number }>(`select count(*)::int as n from v_product_listing ${where}`, params);
     total = Number(row?.n ?? 0);
   }
-  return { items: maskHiddenCategory(rows.map(toListing), await hiddenCategorySlugs()), total };
+  return { items: await withPayment(maskHiddenCategory(rows.map(toListing), await hiddenCategorySlugs())), total };
 }
 
 export async function getProductCount(): Promise<number> {
@@ -599,7 +624,7 @@ export async function getRelatedProducts(productId: string, categorySlug: string
      (select * from v_product_listing where category_slug != $1 and id != $2 and visibility <> 'hidden' order by sold_count desc limit $3)`,
     [categorySlug, productId, limit],
   );
-  return maskHiddenCategory(rows.slice(0, limit).map(toListing), await hiddenCategorySlugs());
+  return withPayment(maskHiddenCategory(rows.slice(0, limit).map(toListing), await hiddenCategorySlugs()));
 }
 
 // ---------------------------------------------------------------------------

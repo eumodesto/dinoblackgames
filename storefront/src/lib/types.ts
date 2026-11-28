@@ -11,6 +11,10 @@ export type ProductCard = {
   rating?: number | null;
   sold?: number;
   available?: number;
+  /** Preço no Pix, quando cadastrado e menor que o preço. */
+  cashPrice?: number | null;
+  /** Parcelas sem juros (o card mostra quando for mais de 1). */
+  maxInstallments?: number;
 };
 
 export type CategoryCard = {
@@ -48,4 +52,10 @@ export function formatBRL(value: number) {
     style: "currency",
     currency: "BRL",
   });
+}
+
+/** Valor de cada parcela sem juros (arredondado para cima no centavo, como no checkout). */
+export function installmentValue(price: number, installments: number) {
+  const n = Math.max(1, Math.floor(installments) || 1);
+  return Math.ceil((price / n) * 100) / 100;
 }

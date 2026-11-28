@@ -12,7 +12,7 @@ import { LeadVisitPing, SoldOutPopup } from "@/components/product/SoldOutPopup";
 import type { ProductDetail } from "@/lib/server/catalog";
 import { WA_SELL_USED } from "@/lib/whatsapp";
 
-export type RelatedCard = { id: string; slug: string; name: string; price: number; compareAt: number | null; badge: string | null; discount: number | null; image: string };
+export type RelatedCard = { id: string; slug: string; name: string; price: number; compareAt: number | null; badge: string | null; discount: number | null; image: string; cashPrice?: number | null; maxInstallments?: number };
 
 const CONDITION_LABEL: Record<string, string> = {
   novo: "Novo",

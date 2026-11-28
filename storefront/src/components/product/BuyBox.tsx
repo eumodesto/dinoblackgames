@@ -5,7 +5,7 @@ import ShippingEstimator from "@/components/shipping/ShippingEstimator";
 import type { CartItemInput } from "@/lib/checkout-types";
 import { useCart } from "@/components/cart-provider";
 import { track } from "@/lib/analytics-client";
-import { formatBRL, type ProductCard } from "@/lib/types";
+import { formatBRL, installmentValue, type ProductCard } from "@/lib/types";
 import { WhatsAppIcon } from "@/components/icons/social-icons";
 import { waLink } from "@/lib/whatsapp";
 import { colorSwatch, isColorOption, isHex, type AddonLine, type AddonSelection, type OptionDisplay } from "@/lib/variant-options";
@@ -27,10 +27,6 @@ const CONDITION_LABEL: Record<string, string> = {
   pre_venda: "Pré-venda",
 };
 
-const MAX_INSTALLMENTS = 10;
-function installmentValue(price: number) {
-  return Math.ceil((price / MAX_INSTALLMENTS) * 100) / 100;
-}
 
 type OptionValue = { label: string; available: boolean; swatch?: string | null; price?: number };
 type ProductOption = { id: string; name: string; display?: OptionDisplay; values: OptionValue[] };
@@ -306,7 +302,7 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
         )}
         <div className="mt-1 text-sm text-gray-600 dark:text-zinc-400">
           ou {product.maxInstallments}x de{" "}
-          <strong className="text-gray-900 dark:text-white">{formatBRL(installmentValue(price))}</strong> sem juros
+          <strong className="text-gray-900 dark:text-white">{formatBRL(installmentValue(price, product.maxInstallments))}</strong> sem juros
         </div>
       </div>
       )}

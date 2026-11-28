@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useRef } from "react";
 import { ChevronButton } from "@/components/ui/ChevronButton";
-import { formatBRL, type ProductCard } from "@/lib/types";
+import { formatBRL, installmentValue, type ProductCard } from "@/lib/types";
 
 type ProductCarouselProps = {
   title: string;
@@ -15,6 +15,26 @@ type ProductCarouselProps = {
    */
   variant?: "split" | "overlay";
 };
+
+/** Pix e parcelas cadastrados no produto, em uma linha cada (só o que existir). */
+function PaymentLines({ product }: { product: ProductCard }) {
+  const installments = product.maxInstallments ?? 0;
+  if (!product.cashPrice && installments < 2) return null;
+  return (
+    <div className="-mt-1 space-y-0.5 text-[11px] leading-tight">
+      {product.cashPrice != null && product.cashPrice > 0 && (
+        <p className="truncate font-bold text-emerald-400">
+          <span className="font-mono">{formatBRL(product.cashPrice)}</span> no Pix
+        </p>
+      )}
+      {installments >= 2 && (
+        <p className="truncate text-zinc-400">
+          ou {installments}x de <span className="font-mono text-zinc-200">{formatBRL(installmentValue(product.price, installments))}</span>
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** Card com a foto inteira em cima (fundo claro, sem cortes) e nome + preço numa faixa sombreada embaixo. */
 function SplitCard({ product }: { product: ProductCard }) {
@@ -57,12 +77,13 @@ function SplitCard({ product }: { product: ProductCard }) {
             {product.compareAt != null && (
               <span className="mb-0.5 block font-mono text-[11px] text-zinc-500 line-through">{formatBRL(product.compareAt)}</span>
             )}
-            <span className="font-mono text-base font-black tracking-tight text-white">{formatBRL(product.price)}</span>
+            <span className={`font-mono text-base font-black tracking-tight ${product.compareAt != null ? "text-rose-300" : "text-white"}`}>{formatBRL(product.price)}</span>
           </div>
           <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-sm font-black text-zinc-950 transition-all duration-300 group-hover:bg-dino-red group-hover:text-white">
             →
           </span>
         </div>
+        <PaymentLines product={product} />
       </div>
     </a>
   );
