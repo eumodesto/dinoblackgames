@@ -190,7 +190,8 @@ export async function getHomeHighlights(): Promise<{ slides: HeroSlide[]; deals:
     .map((r) => {
       const price = Number(r.current_price);
       const listPrice = Number(r.list_price);
-      const sold = r.sold_count ?? 0;
+      const sold = Number(r.sold_count ?? 0);
+      const available = Number(r.available);
       return {
         id: r.id,
         slug: r.slug,
@@ -201,10 +202,10 @@ export async function getHomeHighlights(): Promise<{ slides: HeroSlide[]; deals:
         image: r.image_url ?? "",
         rating: r.rating != null ? Number(r.rating) : null,
         sold,
-        available: r.available,
+        available,
         flashBadge: r.hl_badge || "Oferta exclusiva",
         endsAt: r.hl_ends_at ? new Date(r.hl_ends_at).toISOString() : null,
-        soldPercent: sold + r.available > 0 ? Math.max(6, Math.min(98, Math.round((sold / (sold + r.available)) * 100))) : 0,
+        soldPercent: sold + available > 0 ? Math.max(6, Math.min(98, Math.round((sold / (sold + available)) * 100))) : 0,
       };
     });
 

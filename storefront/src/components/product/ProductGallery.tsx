@@ -7,7 +7,18 @@ import { photosFor } from "@/lib/variant-options";
 import { useVariantImage } from "./variant-image";
 type GalleryImage = { src: string; alt: string; position?: string; optionValue?: string | null };
 
-export function ProductGallery({ images: allImages, badge }: { images: GalleryImage[]; badge?: string }) {
+/** Selo central sobre a foto de produto esgotado: discreto, legível em qualquer foto. */
+function SoldOutSeal() {
+  return (
+    <span className="pointer-events-none absolute inset-0 grid place-items-center">
+      <span className="rounded-full border border-gray-900/10 bg-white/85 px-6 py-2.5 text-sm font-black uppercase tracking-[0.3em] text-gray-900 shadow-sm backdrop-blur-sm dark:border-white/10 dark:bg-zinc-950/80 dark:text-white">
+        Esgotado
+      </span>
+    </span>
+  );
+}
+
+export function ProductGallery({ images: allImages, badge, soldOut = false }: { images: GalleryImage[]; badge?: string; soldOut?: boolean }) {
   // Galeria por cor: com uma cor escolhida, mostra as fotos dela e depois as compartilhadas.
   const { image: variantImage, photoValue } = useVariantImage();
   const images = useMemo(() => photosFor(allImages, photoValue), [allImages, photoValue]);
@@ -41,7 +52,7 @@ export function ProductGallery({ images: allImages, badge }: { images: GalleryIm
     return (
       <div className="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-[28px] border border-zinc-800 bg-zinc-950 text-sm font-semibold text-zinc-500 lg:aspect-square xl:aspect-[4/3]">
         {badge && <span className="absolute left-4 top-4 rounded-full bg-gradient-to-r from-dino-red to-rose-600 px-3 py-1 text-[11px] font-black text-white">{badge}</span>}
-        Sem imagem
+        {soldOut ? <SoldOutSeal /> : "Sem imagem"}
       </div>
     );
   }
@@ -70,7 +81,7 @@ export function ProductGallery({ images: allImages, badge }: { images: GalleryIm
   }
 
   function onMove(e: PointerEvent<HTMLDivElement>) {
-    if (e.pointerType !== "mouse") return;
+    if (e.pointerType !== "mouse" || soldOut) return;
     const rect = e.currentTarget.getBoundingClientRect();
     setZoom({
       x: ((e.clientX - rect.left) / rect.width) * 100,
@@ -95,13 +106,15 @@ export function ProductGallery({ images: allImages, badge }: { images: GalleryIm
           fill
           priority={index === 0}
           sizes="(min-width: 1024px) 55vw, 100vw"
-          className="object-contain p-4 transition-transform duration-300 ease-out sm:p-6"
+          className={`object-contain p-4 transition-transform duration-300 ease-out sm:p-6 ${soldOut ? "opacity-40 grayscale" : ""}`}
           style={{
             objectPosition: current.position ?? "center",
             transformOrigin: zoom ? `${zoom.x}% ${zoom.y}%` : "center",
             transform: zoom ? "scale(1.8)" : "scale(1)",
           }}
         />
+
+        {soldOut && <SoldOutSeal />}
 
         {badge && (
           <span className="absolute left-4 top-4 rounded-full bg-gradient-to-r from-dino-red to-rose-600 px-3 py-1 text-[11px] font-black text-white shadow-lg shadow-dino-red/40">
@@ -144,7 +157,7 @@ export function ProductGallery({ images: allImages, badge }: { images: GalleryIm
                       : "border-gray-200 opacity-75 hover:border-gray-400 hover:opacity-100 dark:border-zinc-800"
                   }`}
                 >
-                  <Image src={img.src} alt="" fill sizes="96px" className="object-cover" />
+                  <Image src={img.src} alt="" fill sizes="96px" className={`object-cover ${soldOut ? "opacity-50 grayscale" : ""}`} />
                 </button>
               </li>
             ))}

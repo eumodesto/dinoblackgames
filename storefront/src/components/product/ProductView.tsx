@@ -148,6 +148,7 @@ export function ProductView({ product, relatedCards = [], preview = false, draft
             <ProductGallery
               images={product.gallery}
               badge={isUnique ? (CONDITION_LABEL[product.condition] ?? product.condition) : product.badge ? `★ ${product.badge}` : undefined}
+              soldOut={product.available === 0}
             />
           </div>
           {product.videoUrl && (

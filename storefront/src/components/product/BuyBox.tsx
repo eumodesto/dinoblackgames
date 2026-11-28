@@ -277,6 +277,13 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
         )}
       </div>
 
+      {/* Produto inteiro esgotado: sem preço (não dá para comprar). Opção esgotada com outras disponíveis segue mostrando o preço. */}
+      {productSoldOut ? (
+        <div className="rounded-2xl bg-gray-50 p-4 dark:bg-zinc-900">
+          <div className="font-display text-2xl font-black tracking-tight text-gray-900 dark:text-white">Esgotado</div>
+          <p className="mt-1 text-sm text-gray-600 dark:text-zinc-400">Sem estoque no momento. Deixe seu e-mail abaixo e avisamos assim que voltar.</p>
+        </div>
+      ) : (
       <div className="rounded-2xl bg-gray-50 p-4 dark:bg-zinc-900">
         {hasDiscount && (
           <div className="flex items-center gap-2">
@@ -302,6 +309,7 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
           <strong className="text-gray-900 dark:text-white">{formatBRL(installmentValue(price))}</strong> sem juros
         </div>
       </div>
+      )}
 
       {choiceOptions.map((option) => {
         const isColor = isColorOption(option.id, option.name);
@@ -532,7 +540,7 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
         </a>
       </div>
 
-      <ShippingEstimator items={shippingItems} />
+      {!productSoldOut && <ShippingEstimator items={shippingItems} />}
 
       <ul className="grid gap-4 border-t border-gray-100 pt-5 dark:border-zinc-800">
         <TrustItem
@@ -580,7 +588,7 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
         <div className="mx-auto flex max-w-xl items-center gap-3">
           <div className="min-w-0 flex-1">
             <div className="truncate text-xs text-gray-500 dark:text-zinc-400">{product.name}</div>
-            <div className="font-mono text-lg font-black text-gray-900 dark:text-white">{formatBRL(price)}</div>
+            <div className="font-mono text-lg font-black text-gray-900 dark:text-white">{productSoldOut ? "Esgotado" : formatBRL(price)}</div>
           </div>
           <button
             type="button"

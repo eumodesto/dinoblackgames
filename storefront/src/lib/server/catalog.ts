@@ -163,7 +163,7 @@ function toListing(r: ListingRow): ProductListing {
     price,
     compareAt: listPrice > price ? listPrice : null,
     discount: r.discount_percent,
-    available: r.available,
+    available: Number(r.available),
     inStock: r.in_stock,
     facets: r.facets ?? {},
   };
@@ -446,7 +446,7 @@ export async function getProductBySlug(slug: string, opts: { preview?: boolean }
   );
   const price = listing[0] ? Number(listing[0].current_price) : 0;
   const listPrice = listing[0] ? Number(listing[0].list_price) : 0;
-  const available = listing[0]?.available ?? 0;
+  const available = Number(listing[0]?.available ?? 0);
   const discount = listing[0]?.discount_percent ?? null;
   const facets = listing[0]?.facets ?? {};
 
@@ -1008,7 +1008,7 @@ export async function getAdminProducts(opts: AdminProductFilters = {}): Promise<
     categoryName: r.cat_name,
     price: Number(r.price),
     image: r.image,
-    available: r.avail,
+    available: Number(r.avail),
   }));
   return { items, total, page: requested, pages };
 }
