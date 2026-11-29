@@ -50,3 +50,15 @@ export async function signupWithResend(input: { email: string; password: string;
   const result = await sendTransactionalEmail({ to: input.email, template: "confirm_signup", variables: { name: input.name, action_url: link.actionUrl } });
   return { userId: link.userId, sent: result.sent };
 }
+
+/**
+ * Reenvio do link de confirmação para uma conta que ainda não confirmou o e-mail.
+ * Usa um link de acesso (magiclink): abrir o link também confirma o e-mail. Só é chamado para conta existente e
+ * não confirmada (o generate_link de magiclink criaria a conta se o e-mail não existisse).
+ */
+export async function resendSignupConfirmation(input: { email: string; name: string; redirectTo: string }): Promise<boolean> {
+  const link = await generateLink({ type: "magiclink", email: input.email, redirect_to: input.redirectTo });
+  if (!link.ok) return false;
+  const result = await sendTransactionalEmail({ to: input.email, template: "confirm_signup", variables: { name: input.name, action_url: link.actionUrl } });
+  return result.sent;
+}

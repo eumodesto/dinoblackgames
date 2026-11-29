@@ -18,6 +18,8 @@ export const LIMITS = {
   signup: { limit: 5, windowSec: 60 * 60 },
   recover: { limit: 5, windowSec: 60 * 60 },
   recoverEmail: { limit: 3, windowSec: 60 * 60 },
+  confirmResend: { limit: 5, windowSec: 60 * 60 },
+  confirmResendEmail: { limit: 3, windowSec: 60 * 60 },
   order: { limit: 15, windowSec: 10 * 60 },
   pay: { limit: 15, windowSec: 10 * 60 },
   quote: { limit: 60, windowSec: 60 },
