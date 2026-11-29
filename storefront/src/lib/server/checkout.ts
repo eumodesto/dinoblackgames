@@ -17,7 +17,7 @@ import type { MpSettings } from "@/lib/mp-config";
 import { env } from "./env";
 import { sendMetaPurchase } from "./meta-capi";
 import { getMpRuntime, getMpSettings, type MpRuntime } from "./mp-settings";
-import { MpError, idempotencyKey, mpCancelPayment, mpCreatePayment, mpGetPayment, toSyncPayload, type MpPayment } from "./mp";
+import { MpError, idempotencyKey, mpCancelPayment, mpCreatePayment, mpGetPayment, mpInstallmentRate, toSyncPayload, type MpPayment } from "./mp";
 import { findQuotedShipping, quoteShipping } from "./shipping-quote";
 import { getSql } from "./sql";
 import { currentProductSlugs } from "./catalog";
@@ -179,8 +179,9 @@ export async function createOrder(req: OrderRequest, account?: { id: string; ema
     const r = row.order_result;
     // O pedido já foi persistido; e-mails e webhooks saem depois da resposta e nunca desfazem a compra.
     notifyLater("order.created", r.number);
-    const maxInstallments = await orderInstallmentLimit(await getSql(), r.number, (await getMpSettings()).maxInstallments).catch(() => undefined);
-    return { number: r.number, token: r.token, total: Number(r.total), subtotal: Number(r.subtotal), discount: Number(r.discount), shipping: Number(r.shipping), maxInstallments };
+    const maxInstallments = await orderInstallmentLimit(sql, r.number, (await getMpSettings()).maxInstallments).catch(() => undefined);
+    const interestFree = await orderInterestFree(sql, r.number).catch(() => 0);
+    return { number: r.number, token: r.token, total: Number(r.total), subtotal: Number(r.subtotal), discount: Number(r.discount), shipping: Number(r.shipping), maxInstallments, interestFree };
   } catch (e) {
     throw translateDbError(e);
   }
@@ -234,6 +235,18 @@ type PaymentRow = {
  * Teto de parcelas do pedido: o menor entre o limite da loja e o de cada produto do carrinho.
  * Produto cadastrado com 0 parcelas (sem parcelamento) deixa o pedido só à vista.
  */
+/** Até quantas parcelas a loja assume os juros neste pedido: o menor valor entre os produtos (todos precisam permitir). */
+async function orderInterestFree(sql: Awaited<ReturnType<typeof getSql>>, orderNumber: string) {
+  const [row] = await sql.query<{ f: number | string | null }>(
+    `select min(coalesce(p.interest_free_installments, 0))::int as f
+       from order_items oi join orders o on o.id = oi.order_id
+       left join products p on p.id = oi.product_id
+      where o.number = $1`,
+    [orderNumber],
+  );
+  return Math.max(0, Number(row?.f ?? 0));
+}
+
 async function orderInstallmentLimit(sql: Awaited<ReturnType<typeof getSql>>, orderNumber: string, storeMax: number) {
   const [row] = await sql.query<{ m: number | null }>(
     `select min(coalesce(v.max_installments, 10))::int as m
@@ -400,6 +413,24 @@ async function syncPayment(sql: Awaited<ReturnType<typeof getSql>>, number: stri
   }
 }
 
+/**
+ * Parcelas sem juros assumidas pela loja (cadastro do produto): no crédito em até N parcelas, cobra o valor-base
+ * que, somado aos juros que o Mercado Pago aplica a este cartão, dá exatamente o total do pedido.
+ * Se a conta do Mercado Pago já não cobra juros nessa parcela, nada muda. Sem conseguir consultar a taxa, segue
+ * com o valor cheio (o cliente veria os juros do cartão, como antes).
+ */
+async function applyStoreInterest(sql: Awaited<ReturnType<typeof getSql>>, order: OrderRow, body: Record<string, unknown>, rt: MpRuntime) {
+  const installments = Number(body.installments ?? 1);
+  if (!body.token || installments < 2) return;
+  const free = await orderInterestFree(sql, order.number);
+  if (installments > free) return;
+  const total = Number(order.total);
+  const rate = await mpInstallmentRate({ amount: total, paymentMethodId: String(body.payment_method_id), issuerId: body.issuer_id as number | undefined, installments }, rt);
+  if (!rate || rate <= 0) return;
+  body.transaction_amount = Math.round((total / (1 + rate / 100)) * 100) / 100;
+  body.metadata = { order_total: total, store_interest: rate };
+}
+
 export async function payOrder(number: string, token: string, form: Record<string, unknown>): Promise<PayResponse> {
   const { sql, order } = await loadOrder(number, token);
   if (order.status !== "pending_payment" && order.status !== "payment_failed") throw new CheckoutError("Este pedido não está aguardando pagamento.", 409);
@@ -416,6 +447,7 @@ export async function payOrder(number: string, token: string, form: Record<strin
   // O cartão nunca passa do teto do pedido (produto sem parcelamento = à vista), mesmo que o navegador peça mais.
   const limited = { ...settings, maxInstallments: await orderInstallmentLimit(sql, order.number, settings.maxInstallments) };
   const body = buildMpBody(order, items.map((i) => ({ name: i.snapshot.name, qty: i.quantity, unitPrice: Number(i.unit_price) })), form, limited, rt);
+  await applyStoreInterest(sql, order, body, rt);
 
   // Mesmo pedido + mesma tentativa + mesmo corpo = mesma chave: o Mercado Pago não cobra duas vezes um clique repetido.
   const attempt = (await sql.query<{ n: number }>("select count(*)::int as n from payments where order_id = $1::uuid", [order.id]))[0].n;

@@ -83,6 +83,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
         name: p.name ?? "", sku: p.sku ?? "", categoryId: p.category_id ?? "", brand: p.brand ?? "", platform: facets.platform ?? "", releaseYear: facets.release_year ?? "",
         tagline: p.tagline ?? "", description: p.description ?? "", condition: p.condition ?? "novo", status: p.status ?? "draft", visibility: p.visibility ?? "visible",
         warrantyMonths: String(p.warranty_months ?? 12), warrantyText: p.warranty_text ?? "", videoUrl: p.video_url ?? "", badge: p.badge ?? "",
+        interestFreeInstallments: String(p.interest_free_installments ?? 0),
         weightGrams: first.weight_grams ? String(first.weight_grams) : "", widthMm: first.width_mm ? String(first.width_mm) : "", heightMm: first.height_mm ? String(first.height_mm) : "", lengthMm: first.length_mm ? String(first.length_mm) : "", locationId: "",
       });
       setInBoxText(((p.in_box ?? []) as string[]).join("\n"));
@@ -272,6 +273,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
       soldCount: saved?.soldCount ?? 0, rating: saved?.rating ?? null,
       warrantyMonths: num(form.warrantyMonths) || 12, warrantyText: form.warrantyText?.trim() || null,
       maxInstallments: Math.max(0, ...rows.map((r) => r.maxInstallments)),
+      interestFreeInstallments: Math.min(12, Math.max(0, num(form.interestFreeInstallments))),
       gallery: media.map((m) => ({ src: m.url, alt: m.alt || form.name || "", ...(photoAxis.id && m.optionValue && photoAxis.values.some((v) => v.label === m.optionValue) ? { optionValue: m.optionValue } : {}) })),
       imageOption: photoAxis.id,
       options: usable.map((o) => {
@@ -471,6 +473,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
         onMoveRow={rowOption ? moveRow : undefined}
         onAddMedia={(item) => setMedia((current) => (current.some((m) => m.url === item.url) ? current : [...current, { url: item.url, alt: item.alt || form.name || "", width: item.width, height: item.height }]))}
       />
+      <InterestFreeField value={form.interestFreeInstallments ?? "0"} max={Math.max(0, ...variants.map((v) => Number(String(v.maxInstallments ?? "").trim() === "" ? 10 : v.maxInstallments) || 0))} onChange={(v) => set("interestFreeInstallments", v)} />
       {extras
         ? <p className="text-xs text-zinc-500">Preço no Pix: valor cobrado quando o cliente escolhe Pix no checkout (cartão e débito pagam o preço normal). Vazio = sem preço especial. A foto da variação vem da Galeria e aparece como imagem principal quando o cliente escolhe essa variação.</p>
         : <p className="text-xs text-zinc-500">Preço no Pix e foto por variação ficam disponíveis assim que a atualização 20261125000018 do banco for aplicada.</p>}
@@ -511,4 +514,28 @@ export function AdminProductForm({ productId }: { productId?: string }) {
     {message && <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">{message}</p>}
     <div className="flex gap-3"><button disabled={saving || uploading} className="rounded-xl bg-dino-red px-6 py-3 font-bold text-white disabled:opacity-50">{saving ? "Salvando..." : productId ? "Salvar alterações" : "Criar produto"}</button><button type="button" onClick={() => router.back()} className="rounded-xl border border-zinc-700 px-6 py-3 font-bold text-zinc-300">Cancelar</button></div>
   </form>;
+}
+
+/** Parcelas sem juros: até N parcelas a loja assume os juros do cartão; acima, o cliente paga os juros do Mercado Pago. */
+function InterestFreeField({ value, max, onChange }: { value: string; max: number; onChange: (value: string) => void }) {
+  const n = Math.min(12, Math.max(0, Math.trunc(Number(value)) || 0));
+  const effective = Math.min(n, max);
+  return (
+    <div className="grid gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3 sm:grid-cols-[auto_1fr] sm:items-center">
+      <label className="flex items-center gap-2">
+        <span className="text-sm font-bold text-white">Parcelas sem juros</span>
+        <input aria-label="Parcelas sem juros (a loja assume os juros)" type="number" min="0" max="12" value={value}
+          onChange={(e) => onChange(String(Math.min(12, Math.max(0, Math.trunc(Number(e.target.value)) || 0))))}
+          className="h-9 w-16 rounded-lg border border-zinc-700 bg-zinc-900 px-2 text-center text-sm text-white outline-none focus:border-dino-red" />
+      </label>
+      <p className="text-xs text-zinc-400">
+        {max < 2
+          ? "Este produto está sem parcelamento (Parcelas 0 ou 1 nas variações)."
+          : effective < 2
+            ? `A loja não assume juros: as parcelas seguem os juros do Mercado Pago (até ${max}x).`
+            : <>Até <strong className="text-emerald-400">{effective}x sem juros</strong> (a loja assume os juros){effective < max ? <>; de {effective + 1}x a {max}x, o cliente paga os juros do Mercado Pago</> : "; todas as parcelas sem juros"}.</>}
+        {n > max && max >= 2 ? ` O valor passa do máximo de parcelas das variações (${max}x) e fica limitado a ele.` : ""}
+      </p>
+    </div>
+  );
 }

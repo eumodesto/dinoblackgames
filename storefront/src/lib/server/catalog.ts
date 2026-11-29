@@ -9,7 +9,7 @@ import { customStatusSupported, extendedStatusesSupported } from "./status-suppo
 import { getStatusConfig } from "./order-status-config";
 import { resolveStatus, statusChoices } from "@/lib/order-status-config";
 import { mediaOptionSupported, optionTypesSupported, variantExtrasSupported } from "./variant-support";
-import { getInstallmentPlan, maxInstallmentOption, type InstallmentPlan } from "./installments";
+import { getInstallmentPlan, maxInstallmentOption, maxInterestFreeOption, type InstallmentPlan } from "./installments";
 import { isDisplay, resolveImageOption, type OptionDisplay } from "@/lib/variant-options";
 
 // ---------------------------------------------------------------------------
@@ -43,6 +43,9 @@ export type ProductListing = {
   installmentAmount: number | null;
   /** A parcela máxima sai sem juros para o cliente. */
   interestFree: boolean;
+  /** Maior parcela sem juros (0 = nenhuma além do à vista) e o valor dela. */
+  freeInstallments: number;
+  freeAmount: number | null;
 };
 
 export type CategoryCard = {
@@ -113,6 +116,8 @@ export type ProductDetail = {
   warrantyMonths: number;
   warrantyText: string | null;
   maxInstallments: number;
+  /** Até quantas parcelas a loja assume os juros (cadastro do produto). */
+  interestFreeInstallments: number;
   /** Tabela de juros do Mercado Pago para montar o parcelamento na página. */
   installmentPlan?: InstallmentPlan;
   gallery: GalleryImage[];
@@ -181,6 +186,8 @@ function toListing(r: ListingRow): ProductListing {
     maxInstallments: 10,
     installmentAmount: null,
     interestFree: true,
+    freeInstallments: 0,
+    freeAmount: null,
   };
 }
 
@@ -189,9 +196,11 @@ async function withPayment(items: ProductListing[]): Promise<ProductListing[]> {
   if (items.length === 0) return items;
   const sql = await getSql();
   const extras = await variantExtrasSupported();
-  const rows = await sql.query<{ product_id: string; cash: string | number | null; inst: number | string | null }>(
-    `select product_id, ${extras ? "min(cash_price)" : "null::numeric"} as cash, max(max_installments) as inst
-       from product_variants where is_active and product_id = any($1::uuid[]) group by product_id`,
+  const rows = await sql.query<{ product_id: string; cash: string | number | null; inst: number | string | null; free: number | string | null }>(
+    `select v.product_id, ${extras ? "min(v.cash_price)" : "null::numeric"} as cash, max(v.max_installments) as inst,
+            max(p.interest_free_installments) as free
+       from product_variants v join products p on p.id = v.product_id
+      where v.is_active and v.product_id = any($1::uuid[]) group by v.product_id`,
     [`{${items.map((i) => i.id).join(",")}}`],
   );
   const byId = new Map(rows.map((r) => [r.product_id, r]));
@@ -200,13 +209,18 @@ async function withPayment(items: ProductListing[]): Promise<ProductListing[]> {
     const r = byId.get(item.id);
     const cash = r?.cash == null ? null : Number(r.cash);
     // 0 no cadastro = sem parcelamento (o card não mostra parcelas).
-    const top = maxInstallmentOption(plan, item.price, r?.inst == null ? 10 : Number(r.inst));
+    const productMax = r?.inst == null ? 10 : Number(r.inst);
+    const free = Number(r?.free ?? 0);
+    const top = maxInstallmentOption(plan, item.price, productMax, free);
+    const bestFree = maxInterestFreeOption(plan, item.price, productMax, free);
     return {
       ...item,
       cashPrice: cash != null && cash > 0 && cash < item.price ? cash : null,
       maxInstallments: top?.installments ?? 1,
       installmentAmount: top?.amount ?? null,
       interestFree: top?.interestFree ?? true,
+      freeInstallments: bestFree?.installments ?? 0,
+      freeAmount: bestFree?.amount ?? null,
     };
   });
 }
@@ -479,7 +493,7 @@ export async function getProductBySlug(slug: string, opts: { preview?: boolean }
     badge: string | null; sold_count: number; rating: string | number | null;
     warranty_months: number; warranty_text: string | null;
     highlights: Highlight[]; specs: SpecGroup[]; in_box: string[]; faq: Faq[];
-    category_id: string; video_url: string | null; image_option?: string | null;
+    category_id: string; video_url: string | null; image_option?: string | null; interest_free_installments?: number | null;
   }>(
     opts.preview ? "select * from products where slug = $1" : "select * from products where slug = $1 and status = 'published'",
     [slug],
@@ -575,6 +589,7 @@ export async function getProductBySlug(slug: string, opts: { preview?: boolean }
     warrantyMonths: product.warranty_months,
     warrantyText: product.warranty_text,
     maxInstallments: maxInstallments[0]?.m ?? 10,
+    interestFreeInstallments: Number(product.interest_free_installments ?? 0),
     installmentPlan: await getInstallmentPlan(),
     gallery: media.map((m) => ({ src: m.url, alt: m.alt, position: m.crop ?? undefined, ...(m.option_value ? { optionValue: m.option_value } : {}) })),
     imageOption: mediaOptions ? resolveImageOption(product.image_option ?? null, options) : null,

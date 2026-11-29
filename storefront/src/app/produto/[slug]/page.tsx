@@ -72,6 +72,8 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
     maxInstallments: p.maxInstallments,
     installmentAmount: p.installmentAmount,
     interestFree: p.interestFree,
+    freeInstallments: p.freeInstallments,
+    freeAmount: p.freeAmount,
   }));
 
   return <ProductView product={product} relatedCards={relatedCards} preview={preview} />;

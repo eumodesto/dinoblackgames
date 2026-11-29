@@ -33,6 +33,9 @@ function PaymentLines({ product }: { product: ProductCard }) {
           {product.interestFree === false ? <span className="text-amber-300"> c/ juros</span> : <span className="text-emerald-400/90"> s/ juros</span>}
         </p>
       )}
+      {product.interestFree === false && (product.freeInstallments ?? 0) >= 2 && (
+        <p className="truncate font-semibold text-emerald-400/90">até {product.freeInstallments}x sem juros</p>
+      )}
     </div>
   );
 }

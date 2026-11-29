@@ -84,6 +84,7 @@ export function ProductView({ product, relatedCards = [], preview = false, draft
     warrantyMonths: product.warrantyMonths,
     warrantyText: product.warrantyText,
     maxInstallments: product.maxInstallments,
+    interestFreeInstallments: product.interestFreeInstallments,
     installmentPlan: product.installmentPlan,
     options: product.options,
     variants: product.variants,

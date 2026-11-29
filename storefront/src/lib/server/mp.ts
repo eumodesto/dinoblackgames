@@ -15,8 +15,10 @@ export type MpPayment = {
   date_of_expiration?: string | null;
   external_reference?: string | null;
   point_of_interaction?: { transaction_data?: { qr_code?: string; qr_code_base64?: string; ticket_url?: string } };
-  transaction_details?: { external_resource_url?: string };
+  transaction_details?: { external_resource_url?: string; total_paid_amount?: number };
   barcode?: { content?: string };
+  /** Gravado pela loja na criação: valor do pedido e juros (%) que a loja assumiu (parcelas sem juros). */
+  metadata?: { order_total?: number | string; store_interest?: number | string } | null;
 };
 
 export class MpError extends Error {
@@ -30,12 +32,12 @@ export class MpError extends Error {
 export function toSyncPayload(p: MpPayment) {
   const tx = p.point_of_interaction?.transaction_data;
   return {
+    ...storeInterestAdjusted(p),
     id: String(p.id),
     status: p.status,
     status_detail: p.status_detail ?? null,
     payment_method_id: p.payment_method_id ?? null,
     payment_type_id: p.payment_type_id ?? null,
-    transaction_amount: p.transaction_amount ?? null,
     installments: p.installments ?? 1,
     date_of_expiration: p.date_of_expiration ?? null,
     qr_code: tx?.qr_code ?? null,
@@ -43,6 +45,40 @@ export function toSyncPayload(p: MpPayment) {
     ticket_url: tx?.ticket_url ?? p.transaction_details?.external_resource_url ?? null,
     barcode: p.barcode?.content ?? null,
   };
+}
+
+/**
+ * Parcelas sem juros assumidas pela loja: o pagamento sai com um valor-base menor (pedido ÷ (1 + juros)) para que o
+ * cliente, com os juros do cartão, pague exatamente o valor do pedido. Para o banco, o valor pago é o do pedido
+ * quando o total que o cliente pagou bate com ele (diferença de centavos do arredondamento das parcelas).
+ */
+function storeInterestAdjusted(p: MpPayment): { transaction_amount: number | null } {
+  const base = p.transaction_amount ?? null;
+  const orderTotal = Number(p.metadata?.order_total);
+  const absorbed = Number(p.metadata?.store_interest);
+  const paid = Number(p.transaction_details?.total_paid_amount);
+  if (base == null || !(absorbed > 0) || !(orderTotal > 0)) return { transaction_amount: base };
+  // Sem o total pago (ainda não informado), confere pela conta: base × (1 + juros) ≈ pedido.
+  const charged = paid > 0 ? paid : base * (1 + absorbed / 100);
+  return { transaction_amount: Math.abs(charged - orderTotal) <= 0.2 ? orderTotal : base };
+}
+
+/**
+ * Juros (%) que o Mercado Pago cobra do cliente em N parcelas para este cartão e valor
+ * (GET /v1/payment_methods/installments). 0 = sem juros; null = não deu para consultar.
+ */
+export async function mpInstallmentRate(input: { amount: number; paymentMethodId: string; issuerId?: number | null; installments: number }, rt?: MpRuntime): Promise<number | null> {
+  const r = rt ?? (await getMpRuntime());
+  if (r.mode === "simulated") return 0;
+  const q = new URLSearchParams({ amount: input.amount.toFixed(2), payment_method_id: input.paymentMethodId, payment_type_id: "credit_card" });
+  if (input.issuerId) q.set("issuer.id", String(input.issuerId));
+  try {
+    const data = await mpFetch<{ payer_costs?: { installments: number; installment_rate: number }[] }[]>(r, `/v1/payment_methods/installments?${q.toString()}`);
+    const cost = data?.[0]?.payer_costs?.find((c) => c.installments === input.installments);
+    return cost ? Number(cost.installment_rate) || 0 : null;
+  } catch {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------- modo simulado

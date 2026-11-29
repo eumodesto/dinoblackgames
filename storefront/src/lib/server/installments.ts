@@ -3,7 +3,7 @@ import { unstable_cache } from "next/cache";
 import type { InstallmentPlan } from "@/lib/installments";
 import { getMpRuntime, getMpSettings } from "./mp-settings";
 
-export { installmentOptions, maxInstallmentOption, type InstallmentOption, type InstallmentPlan } from "@/lib/installments";
+export { installmentOptions, maxInstallmentOption, maxInterestFreeOption, type InstallmentOption, type InstallmentPlan } from "@/lib/installments";
 
 /**
  * Tabela de juros do parcelamento no cartão, vinda do Mercado Pago (o que o cliente paga de verdade no checkout).

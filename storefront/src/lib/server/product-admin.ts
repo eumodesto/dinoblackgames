@@ -174,6 +174,11 @@ export async function saveAdminProduct(body: Record<string, unknown>, id?: strin
   };
   const sql = await getSql();
   const [row] = await sql.query<{ saved: { id: string; sku: string; slug: string } }>("select save_product($1::jsonb) as saved", [JSON.stringify(payload)]);
+  // Parcelas sem juros (a loja assume os juros até N parcelas). Campo ausente no corpo = mantém o valor gravado.
+  if (body.interestFreeInstallments !== undefined) {
+    const free = Math.min(12, Math.max(0, Math.trunc(Number(body.interestFreeInstallments)) || 0));
+    await sql.query("update products set interest_free_installments = $2 where id = $1::uuid", [row.saved.id, free]);
+  }
   await applyProductHighlights(row.saved.id, highlightOps);
   return row.saved;
 }
@@ -214,6 +219,7 @@ export async function duplicateAdminProduct(id: string): Promise<{ id: string; s
   };
   const sql = await getSql();
   const [row] = await sql.query<{ saved: { id: string; sku: string; slug: string } }>("select save_product($1::jsonb) as saved", [JSON.stringify(payload)]);
+  await sql.query("update products set interest_free_installments = $2 where id = $1::uuid", [row.saved.id, Number(product.interest_free_installments ?? 0)]);
   return { ...row.saved, name };
 }
 

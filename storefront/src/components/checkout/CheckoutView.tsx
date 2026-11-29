@@ -545,7 +545,7 @@ export function CheckoutView({ account }: { account: CheckoutAccount }) {
           <dt className="font-black text-gray-900 dark:text-white">Total</dt>
           <dd className="text-right">
             <span className="block font-mono text-2xl font-black text-gray-900 dark:text-white" aria-live="polite">{brl(total)}</span>
-            {total > 0 && <span className="block text-xs text-gray-500 dark:text-zinc-400">ou {cfg?.maxInstallments ?? 10}x de {brl(Math.round((total / (cfg?.maxInstallments ?? 10)) * 100) / 100)} sem juros</span>}
+            {total > 0 && (order?.maxInstallments ?? cfg?.maxInstallments ?? 10) > 1 && <span className="block text-xs text-gray-500 dark:text-zinc-400">ou em até {order?.maxInstallments ?? cfg?.maxInstallments ?? 10}x no cartão{(order?.interestFree ?? 0) >= 2 ? ` (até ${Math.min(order!.interestFree!, order?.maxInstallments ?? 12)}x sem juros)` : ""}</span>}
           </dd>
         </div>
       </dl>
@@ -724,6 +724,11 @@ export function CheckoutView({ account }: { account: CheckoutAccount }) {
                   <span className={`font-mono font-black ${remaining < 5 * 60_000 ? "text-dino-red" : "text-gray-900 dark:text-white"}`} role="timer" aria-label="Tempo restante para pagar">{mm}:{ss}</span>
                 </div>
                 {payError && <p role="alert" className="rounded-xl border border-dino-red/40 bg-dino-red/10 p-3 text-sm font-semibold text-dino-red">{payError}</p>}
+                {paymentMethod === "credit_card" && (order?.interestFree ?? 0) >= 2 && (order?.maxInstallments ?? 1) >= 2 && (
+                  <p className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
+                    <strong>Até {Math.min(order!.interestFree!, order!.maxInstallments!)}x sem juros nesta compra.</strong> Se o formulário do cartão mostrar juros nessas parcelas, a loja desconta: você paga {brl(order!.total)} no total.
+                  </p>
+                )}
                 {cfg?.publicKey ? (
                   <PaymentBrick method={paymentMethod} publicKey={cfg.publicKey} amount={order?.total ?? total} email={customer.email} maxInstallments={order?.maxInstallments ?? cfg.maxInstallments} onSubmit={pay} />
                 ) : (

@@ -35,6 +35,8 @@ export default async function HomePage() {
     maxInstallments: p.maxInstallments,
     installmentAmount: p.installmentAmount,
     interestFree: p.interestFree,
+    freeInstallments: p.freeInstallments,
+    freeAmount: p.freeAmount,
   });
 
   return (

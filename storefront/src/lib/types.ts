@@ -19,6 +19,9 @@ export type ProductCard = {
   installmentAmount?: number | null;
   /** A parcela máxima sai sem juros. */
   interestFree?: boolean;
+  /** Maior parcela sem juros (loja assume os juros) e o valor dela. */
+  freeInstallments?: number;
+  freeAmount?: number | null;
 };
 
 export type CategoryCard = {

@@ -66,6 +66,9 @@ export function ShopProductCard({ product, priority = false }: { product: ShopIt
             {product.maxInstallments}x de {formatBRL(product.installmentAmount ?? installmentValue(product.price, product.maxInstallments))} {product.interestFree ? "sem juros" : "com juros"}
           </p>
         )}
+        {!product.interestFree && product.freeInstallments >= 2 && (
+          <p className="mt-0.5 text-[11px] font-semibold leading-tight text-emerald-300">até {product.freeInstallments}x sem juros</p>
+        )}
 
         <div className="mt-2 hidden items-center justify-end sm:flex">
           <span className="text-xs font-black text-white transition-transform duration-300 group-hover:translate-x-0.5">
