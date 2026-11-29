@@ -35,3 +35,26 @@ export async function currentUser() {
   if (!response.ok) return null;
   return response.json() as Promise<{ id: string; email?: string; email_confirmed_at?: string | null; user_metadata?: Record<string, unknown> }>;
 }
+
+/**
+ * Usuário da sessão, renovando o token vencido com o refresh token (o acesso dura 1 hora; o refresh, 30 dias).
+ * Usado fora da área do cliente (cabeçalho), onde o middleware não renova a sessão.
+ */
+export async function currentUserRefreshing() {
+  const user = await currentUser();
+  if (user) return user;
+  const refresh = (await cookies()).get(REFRESH)?.value;
+  if (!refresh) return null;
+  try {
+    const session = await authRequest("token?grant_type=refresh_token", { refresh_token: refresh });
+    if (!session.access_token) return null;
+    await saveSession(session);
+    const response = await fetch(`${env.supabaseUrl}/auth/v1/user`, { headers: { ...headers(), Authorization: `Bearer ${session.access_token}` }, cache: "no-store" });
+    if (!response.ok) return null;
+    return response.json() as Promise<{ id: string; email?: string; email_confirmed_at?: string | null; user_metadata?: Record<string, unknown> }>;
+  } catch {
+    // Refresh vencido ou revogado: limpa para não tentar de novo a cada página.
+    await clearSession();
+    return null;
+  }
+}

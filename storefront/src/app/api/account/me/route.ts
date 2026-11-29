@@ -2,12 +2,16 @@ import { rateLimit } from "@/lib/server/rate-limit";
 import { handle, json, readJson } from "@/lib/server/api";
 import { getCustomer } from "@/lib/server/customer-area";
 import { CustomerError, updateCustomer } from "@/lib/server/customers";
-import { currentUser } from "@/lib/server/supabase-auth";
+import { currentUserRefreshing } from "@/lib/server/supabase-auth";
 
 export async function GET() {
   return handle(async () => {
-    const user = await currentUser();
-    return json({ user: user ? { id: user.id, email: user.email, name: user.user_metadata?.full_name ?? "" } : null });
+    // Renova a sessão vencida: o cabeçalho de todas as páginas pergunta aqui se o cliente está logado.
+    const user = await currentUserRefreshing();
+    if (!user) return json({ user: null });
+    const customer = await getCustomer();
+    const name = customer?.name || (typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name : "");
+    return json({ user: { id: user.id, email: user.email, name, confirmed: Boolean(user.email_confirmed_at) } });
   });
 }
 

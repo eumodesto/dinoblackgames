@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { AUTH_EVENT } from "@/components/header/UserMenu";
 
 type Tab = "entrar" | "criar" | "recuperar";
 const inputClass = "h-12 w-full rounded-xl border border-gray-200 bg-white px-4 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-dino-red focus:ring-2 focus:ring-dino-red/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white";
@@ -66,7 +67,7 @@ export function AccountAccess() {
         if (result.unconfirmed) setPendingEmail(String(payload.email ?? "").trim().toLowerCase());
         throw new Error(result.error ?? "Não foi possível concluir.");
       }
-      if (tab === "entrar") { setUser(result.user); setNotice(buying ? "Login realizado. Voltando para a finalização da compra…" : "Login realizado. Abrindo sua área do cliente…"); router.replace(next); router.refresh(); }
+      if (tab === "entrar") { setUser(result.user); window.dispatchEvent(new Event(AUTH_EVENT)); setNotice(buying ? "Login realizado. Voltando para a finalização da compra…" : "Login realizado. Abrindo sua área do cliente…"); router.replace(next); router.refresh(); }
       else if (tab === "criar") { setNotice(result.needsConfirmation ? `Conta criada! Enviamos um link de confirmação para ${String(payload.email)}. Abra o e-mail e confirme para ativar a conta${buying ? " e finalizar a compra" : ""}.` : "Conta criada com sucesso."); if (!result.needsConfirmation) { setUser({ email: String(payload.email), name: String(payload.name) }); router.replace(next); router.refresh(); } else { setPendingEmail(String(payload.email).trim().toLowerCase()); form.reset(); } }
       else setNotice("Se o e-mail estiver cadastrado, enviaremos o link de recuperação.");
     } catch (err) { setError(err instanceof Error ? err.message : "Não foi possível concluir."); } finally { setBusy(false); }
@@ -84,7 +85,7 @@ export function AccountAccess() {
   }
   const resendBox = (email: string) => <div className="mt-3 text-sm">{resendState !== "sent" && <button type="button" disabled={resendState === "sending"} onClick={() => resendConfirmation(email || String((document.querySelector('form input[name="email"]') as HTMLInputElement | null)?.value ?? "").trim().toLowerCase())} className="font-bold text-dino-red underline-offset-2 hover:underline disabled:opacity-60">{resendState === "sending" ? "Reenviando…" : "Reenviar link de confirmação"}</button>}{resendMsg && <p role="status" className="mt-2 text-gray-600 dark:text-zinc-300">{resendMsg}</p>}</div>;
 
-  async function logout() { await fetch("/api/account/logout", { method: "POST" }); setUser(null); setNotice("Você saiu da conta."); }
+  async function logout() { await fetch("/api/account/logout", { method: "POST" }); setUser(null); window.dispatchEvent(new Event(AUTH_EVENT)); setNotice("Você saiu da conta."); }
 
   if (user) return <div className="mx-auto w-full max-w-md"><h1 className="mb-1 font-display text-3xl font-black text-gray-900 dark:text-white">Minha conta</h1><p className="mb-6 text-sm text-gray-500 dark:text-zinc-400">Olá, {user.name || user.email}.</p>{mustConfirm && <div role="alert" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900">Confirme seu e-mail para ativar a conta e finalizar a compra. Procure o link que enviamos no cadastro (veja também o spam).{resendBox(user.email ?? "")}</div>}<div className="rounded-[28px] border border-gray-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950"><p className="text-sm text-gray-600 dark:text-zinc-300">E-mail: <strong>{user.email}</strong></p><div className="mt-6 grid gap-3"><Link href="/conta" className="grid h-11 place-items-center rounded-xl bg-dino-red text-sm font-bold text-white">Abrir minha área</Link><Link href="/conta/pedidos" className="grid h-11 place-items-center rounded-xl border border-gray-200 text-sm font-bold dark:border-zinc-700">Meus pedidos</Link><button onClick={logout} className="h-11 rounded-xl bg-zinc-900 text-sm font-bold text-white dark:bg-zinc-800">Sair</button></div>{notice && <p role="status" className="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">{notice}</p>}</div></div>;
 
