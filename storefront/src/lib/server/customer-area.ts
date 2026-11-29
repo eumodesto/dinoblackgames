@@ -43,6 +43,13 @@ export async function requireCustomer(next = "/conta"): Promise<Customer> {
   return customer;
 }
 
+/** Checkout: a compra exige conta com o e-mail confirmado. Sem sessão vai para o login; sem confirmação, para o aviso de confirmar. */
+export async function requireBuyer(next = "/checkout"): Promise<Customer> {
+  const customer = await requireCustomer(next);
+  if (!customer.confirmed) redirect(`/minhaconta?confirmar=1&next=${encodeURIComponent(next)}`);
+  return customer;
+}
+
 /**
  * Pedidos do cliente: os feitos logado e os feitos sem login com o mesmo e-mail — estes só com o e-mail
  * confirmado, para ninguém ver pedidos alheios criando conta com o e-mail de outra pessoa.

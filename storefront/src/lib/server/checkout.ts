@@ -136,9 +136,11 @@ export async function quote(rawItems: CartItemInput[], cep: string | null, coupo
 }
 
 // ---------------------------------------------------------------------------- pedido
-export async function createOrder(req: OrderRequest): Promise<OrderCreated> {
+export async function createOrder(req: OrderRequest, account?: { id: string; email: string }): Promise<OrderCreated> {
   const items = await withCurrentSlugs(parseItems(req.items));
-  const customer = parseCustomer(req.customer);
+  const parsed = parseCustomer(req.customer);
+  // Logado, o e-mail do pedido é o da conta (o que foi confirmado).
+  const customer = account ? { ...parsed, email: account.email } : parsed;
   const address = parseAddress(req.address, customer.name, customer.phone);
   if (!req.acceptTerms) throw new CheckoutError("É preciso aceitar os termos de compra.");
 
@@ -155,8 +157,8 @@ export async function createOrder(req: OrderRequest): Promise<OrderCreated> {
 
   try {
     const [row] = await sql.query<{ order_result: { number: string; token: string; total: string | number; subtotal: string | number; discount: string | number; shipping: string | number } }>(
-      "select create_checkout_order($1::jsonb, $2::jsonb, $3::jsonb, $4, $5, $6, $7, $8, null, $9) as order_result",
-      [itemsJson(items), JSON.stringify(customer), JSON.stringify(address), ship.name, ship.price, ship.etaDays, str(req.coupon, 40) || null, true, paymentMethod],
+      "select create_checkout_order($1::jsonb, $2::jsonb, $3::jsonb, $4, $5, $6, $7, $8, $9::uuid, $10) as order_result",
+      [itemsJson(items), JSON.stringify(customer), JSON.stringify(address), ship.name, ship.price, ship.etaDays, str(req.coupon, 40) || null, true, account?.id ?? null, paymentMethod],
     );
     if (req.marketingOptIn) {
       try {

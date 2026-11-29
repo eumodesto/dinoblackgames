@@ -22,16 +22,23 @@ export async function POST(req: Request) {
     const name = String(body.name ?? "").trim();
     const phone = String(body.phone ?? "").trim();
     if (!name || !email || password.length < 8) return json({ error: "Informe nome, e-mail e uma senha de pelo menos 8 caracteres." }, 400);
+    if (name.split(/\s+/).length < 2) return json({ error: "Informe nome e sobrenome." }, 400);
+    const phoneDigits = phone.replace(/\D/g, "");
+    if (phoneDigits.length < 10 || phoneDigits.length > 11) return json({ error: "Informe um celular válido com DDD." }, 400);
+    if (password !== String(body.confirm ?? "")) return json({ error: "As senhas não conferem." }, 400);
+    // Depois de confirmar o e-mail, volta para o login com o aviso de conta ativa (e, se veio da compra, segue para o checkout).
+    const next = body.next === "/checkout" ? "/checkout" : "";
+    const redirectTo = `${env.siteUrl || "http://localhost:3110"}/minhaconta?confirmado=1${next ? `&next=${encodeURIComponent(next)}` : ""}`;
 
     // Confirmação pelo Resend (visual da loja). O Supabase só cria o usuário e gera o link.
     if (await resendAuthReady("confirm_signup")) {
-      const result = await signupWithResend({ email, password, name, phone, redirectTo: `${env.siteUrl || "http://localhost:3110"}/minhaconta` });
+      const result = await signupWithResend({ email, password, name, phone, redirectTo });
       if ("error" in result) return json({ error: result.error }, result.status);
       if (result.userId) await saveProfile(result.userId, name, phone, email, body.marketing === true);
       return json({ ok: true, needsConfirmation: true, email });
     }
 
-    const session = await authRequest("signup", { email, password, data: { full_name: name, phone } });
+    const session = await authRequest(`signup?redirect_to=${encodeURIComponent(redirectTo)}`, { email, password, data: { full_name: name, phone } });
     if (session.user?.id) {
       await saveProfile(session.user.id, name, phone, email, body.marketing === true);
       // O cadastro não deve falhar se o provedor de e-mail estiver pendente ou indisponível.
@@ -39,7 +46,9 @@ export async function POST(req: Request) {
         console.error("[account] cadastro criado, mas e-mail de boas-vindas não foi enviado:", error instanceof Error ? error.message : error);
       });
     }
-    await saveSession(session);
-    return json({ ok: true, needsConfirmation: !session.access_token, email });
+    // Só entra logado se a conta já vier confirmada; senão espera o clique no link do e-mail.
+    const confirmed = Boolean((session.user as { email_confirmed_at?: string | null } | undefined)?.email_confirmed_at);
+    if (confirmed) await saveSession(session);
+    return json({ ok: true, needsConfirmation: !confirmed || !session.access_token, email });
   });
 }

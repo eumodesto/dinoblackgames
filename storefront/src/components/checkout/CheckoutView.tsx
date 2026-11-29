@@ -103,12 +103,22 @@ function Section({ n, title, done, children, locked }: { n: number; title: strin
   );
 }
 
-export function CheckoutView() {
+/** Conta logada (a compra exige login): o e-mail é o da conta; nome e celular vêm do cadastro e podem ser ajustados. */
+export type CheckoutAccount = { name: string; email: string; phone: string };
+
+export function CheckoutView({ account }: { account: CheckoutAccount }) {
   const router = useRouter();
   const { items, ready: cartReady, updateQty, removeItem, clear } = useCart();
+  const fromAccount = (c: Partial<Customer> = {}): Customer => ({
+    ...EMPTY_CUSTOMER,
+    ...c,
+    name: c.name?.trim() ? c.name : account.name,
+    phone: c.phone?.trim() ? c.phone : maskPhone(account.phone),
+    email: account.email,
+  });
 
   const [cfg, setCfg] = useState<Config | null>(null);
-  const [customer, setCustomer] = useState<Customer>(EMPTY_CUSTOMER);
+  const [customer, setCustomer] = useState<Customer>(() => fromAccount());
   const [address, setAddress] = useState<Address>(EMPTY_ADDRESS);
   const [shippingId, setShippingId] = useState("");
   const [couponInput, setCouponInput] = useState("");
@@ -155,7 +165,7 @@ export function CheckoutView() {
       }
       if (raw) {
         const d = JSON.parse(raw) as Draft;
-        setCustomer({ ...EMPTY_CUSTOMER, ...d.customer });
+        setCustomer(fromAccount(d.customer));
         setAddress({ ...EMPTY_ADDRESS, ...d.address });
         setShippingId(d.shippingId ?? "");
         setCouponInput(d.couponInput ?? "");
@@ -181,6 +191,8 @@ export function CheckoutView() {
       // sem sessionStorage: segue sem rascunho
     }
     draftLoaded.current = true;
+    // Roda uma vez, ao abrir: a conta não muda enquanto a página está aberta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -595,8 +607,8 @@ export function CheckoutView() {
               <Field id="name" label="Nome completo" error={show("name")} className="sm:col-span-2">
                 <input id="name" autoComplete="name" disabled={locked} value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} aria-invalid={Boolean(show("name"))} aria-describedby={show("name") ? "name-error" : undefined} className={inputClass(Boolean(show("name")))} />
               </Field>
-              <Field id="email" label="E-mail" error={show("email")} hint="Enviamos a confirmação do pedido para este e-mail.">
-                <input id="email" type="email" autoComplete="email" inputMode="email" disabled={locked} value={customer.email} onChange={(e) => setCustomer({ ...customer, email: e.target.value })} aria-invalid={Boolean(show("email"))} aria-describedby={show("email") ? "email-error" : undefined} className={inputClass(Boolean(show("email")))} />
+              <Field id="email" label="E-mail" error={show("email")} hint="E-mail da sua conta: a confirmação do pedido vai para ele.">
+                <input id="email" type="email" autoComplete="email" inputMode="email" disabled readOnly value={customer.email} aria-invalid={Boolean(show("email"))} aria-describedby={show("email") ? "email-error" : undefined} className={inputClass(Boolean(show("email")))} />
               </Field>
               <Field id="phone" label="Celular (WhatsApp)" error={show("phone")} hint="Usado só para avisos sobre a entrega.">
                 <input id="phone" type="tel" autoComplete="tel-national" inputMode="tel" placeholder="(61) 90000-0000" disabled={locked} value={customer.phone} onChange={(e) => setCustomer({ ...customer, phone: maskPhone(e.target.value) })} aria-invalid={Boolean(show("phone"))} aria-describedby={show("phone") ? "phone-error" : undefined} className={inputClass(Boolean(show("phone")))} />

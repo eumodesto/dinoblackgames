@@ -68,7 +68,8 @@ const OPEN = new Set(["/api/admin/login", "/api/admin/logout"]);
 
 export async function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname;
-  if (path === "/conta" || path.startsWith("/conta/") || path.startsWith("/api/account/orders")) return customerArea(req);
+  // Área do cliente e checkout (a compra exige conta): renova a sessão ou leva ao login, voltando depois para cá.
+  if (path === "/conta" || path.startsWith("/conta/") || path.startsWith("/api/account/orders") || path === "/checkout" || path === "/api/checkout/order") return customerArea(req);
   if (OPEN.has(path)) return NextResponse.next();
   const isApi = path.startsWith("/api/");
   const session = await readSession(req.cookies.get(ADMIN_COOKIE)?.value);
@@ -95,5 +96,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin", "/admin/:path*", "/api/admin/:path*", "/conta", "/conta/:path*", "/api/account/orders/:path*"],
+  matcher: ["/admin", "/admin/:path*", "/api/admin/:path*", "/conta", "/conta/:path*", "/api/account/orders/:path*", "/checkout", "/api/checkout/order"],
 };
