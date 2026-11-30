@@ -102,18 +102,22 @@ export function CartDrawer() {
                       className="object-cover"
                     />
                   )}
-                  <button
-                    type="button"
-                    aria-label={`Remover ${line.product.name}`}
-                    onClick={() => removeItem(line.key)}
-                    className="absolute left-0.5 top-0.5 grid h-8 w-8 place-items-center text-white"
-                  >
-                    <span aria-hidden className="grid h-6 w-6 place-items-center rounded-full bg-black/70 text-xs">×</span>
-                  </button>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="line-clamp-2 text-sm font-bold leading-snug text-gray-900 dark:text-white">
-                    {line.product.name}
+                  <div className="flex items-start gap-2">
+                    <div className="line-clamp-2 min-w-0 flex-1 text-sm font-bold leading-snug text-gray-900 dark:text-white">
+                      {line.product.name}
+                    </div>
+                    {/* Remover o item do carrinho (qualquer quantidade) */}
+                    <button
+                      type="button"
+                      aria-label={`Remover ${line.product.name} do carrinho`}
+                      title="Remover do carrinho"
+                      onClick={() => removeItem(line.key)}
+                      className="-mr-1 -mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-lg text-gray-400 transition hover:bg-dino-red/10 hover:text-dino-red dark:text-zinc-500"
+                    >
+                      <TrashIcon />
+                    </button>
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1.5">
                     {line.color && (
@@ -146,13 +150,13 @@ export function CartDrawer() {
                     <div className="inline-flex items-center overflow-hidden rounded-lg border border-gray-200 dark:border-zinc-700">
                       <button
                         type="button"
-                        className="h-10 w-10 text-base"
-                        aria-label="Diminuir quantidade"
-                        onClick={() =>
-                          updateQty(line.key, line.qty - 1)
-                        }
+                        className={`grid h-10 w-10 place-items-center text-base ${line.qty <= 1 ? "text-gray-400 hover:text-dino-red dark:text-zinc-500" : ""}`}
+                        aria-label={line.qty <= 1 ? `Remover ${line.product.name} do carrinho` : "Diminuir quantidade"}
+                        title={line.qty <= 1 ? "Remover do carrinho" : undefined}
+                        // Na quantidade 1, o "−" vira lixeira e tira o item.
+                        onClick={() => (line.qty <= 1 ? removeItem(line.key) : updateQty(line.key, line.qty - 1))}
                       >
-                        −
+                        {line.qty <= 1 ? <TrashIcon small /> : "−"}
                       </button>
                       <span className="min-w-7 text-center text-xs font-bold">
                         {line.qty}
@@ -206,5 +210,13 @@ export function CartDrawer() {
         </div>
       </aside>
     </div>
+  );
+}
+
+function TrashIcon({ small = false }: { small?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" className={small ? "h-4 w-4" : "h-[18px] w-[18px]"} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M10 11v6M14 11v6" />
+    </svg>
   );
 }
