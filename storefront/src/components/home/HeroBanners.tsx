@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { formatBRL, type FlashDeal, type HeroSlide } from "@/lib/types";
+import { formatBRL, installmentValue, type FlashDeal, type HeroSlide } from "@/lib/types";
 import { ChevronButton } from "@/components/ui/ChevronButton";
 
 type Props = {
@@ -107,9 +107,15 @@ export function HeroBanners({ slides, deals }: Props) {
                 </div>
               </div>
               <div className="mt-4 flex items-end justify-between gap-3">
-                <div>
-                  {currentDeal.compareAt != null && <div className="text-xs text-white/40 line-through">{formatBRL(currentDeal.compareAt)}</div>}
-                  <div className="text-2xl font-black">{formatBRL(currentDeal.price)}</div>
+                <div className="min-w-0">
+                  {currentDeal.compareAt != null && (
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <span className="text-white/40 line-through">{formatBRL(currentDeal.compareAt)}</span>
+                      {currentDeal.discount != null && currentDeal.discount > 0 && <span className="rounded-full bg-rose-600/20 px-1.5 py-0.5 text-[10px] font-black text-rose-300">−{currentDeal.discount}%</span>}
+                    </div>
+                  )}
+                  <div className="font-mono text-2xl font-black leading-tight">{formatBRL(currentDeal.price)}</div>
+                  <DealPayment deal={currentDeal} />
                 </div>
                 <span className="inline-flex h-10 items-center gap-1 rounded-xl bg-dino-red px-4 text-sm font-black">Pegar →</span>
               </div>
@@ -164,6 +170,31 @@ function Countdown({ endsAt }: { endsAt: string }) {
       <span className="rounded-md bg-zinc-800 px-1.5 py-1">{pad(h)}</span>:
       <span className="rounded-md bg-zinc-800 px-1.5 py-1">{pad(m)}</span>:
       <span className="rounded-md bg-dino-red px-1.5 py-1">{pad(s)}</span>
+    </div>
+  );
+}
+
+/** Condições da oferta, sincronizadas com o cadastro do produto: preço no Pix e parcelamento (com os juros reais). */
+function DealPayment({ deal }: { deal: FlashDeal }) {
+  const installments = deal.maxInstallments ?? 0;
+  const cash = deal.cashPrice != null && deal.cashPrice > 0 && deal.cashPrice < deal.price ? deal.cashPrice : null;
+  const cashOff = cash ? Math.round((1 - cash / deal.price) * 100) : 0;
+  const free = deal.freeInstallments ?? 0;
+  if (!cash && installments < 2) return null;
+  return (
+    <div className="mt-1 space-y-0.5 text-xs leading-tight">
+      {cash != null && (
+        <p className="font-bold text-emerald-400">
+          <span className="font-mono">{formatBRL(cash)}</span> no Pix{cashOff > 0 ? <span className="ml-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-black">{cashOff}% off</span> : null}
+        </p>
+      )}
+      {installments >= 2 && (
+        <p className="text-white/60">
+          ou {installments}x de <span className="font-mono text-white/90">{formatBRL(deal.installmentAmount ?? installmentValue(deal.price, installments))}</span>
+          {deal.interestFree === false ? " com juros" : <span className="text-emerald-400/90"> sem juros</span>}
+        </p>
+      )}
+      {deal.interestFree === false && free >= 2 && <p className="font-semibold text-emerald-400/90">até {free}x sem juros</p>}
     </div>
   );
 }

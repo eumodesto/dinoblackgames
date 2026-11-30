@@ -2,6 +2,7 @@ import "server-only";
 import { CheckoutError } from "./checkout";
 import { getSql } from "./sql";
 import type { FlashDeal, HeroSlide } from "@/lib/types";
+import { withPayment } from "./catalog";
 
 /**
  * Destaques da home ligados ao cadastro do produto:
@@ -209,5 +210,6 @@ export async function getHomeHighlights(): Promise<{ slides: HeroSlide[]; deals:
       };
     });
 
-  return { slides, deals };
+  // Pix, parcelas e parcelas sem juros, como nos cards da vitrine (cadastro do produto + juros do Mercado Pago).
+  return { slides, deals: await withPayment(deals).catch(() => deals) };
 }

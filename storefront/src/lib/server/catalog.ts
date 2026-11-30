@@ -192,8 +192,8 @@ function toListing(r: ListingRow): ProductListing {
 }
 
 /** Completa os itens da vitrine com o preço no Pix e as parcelas cadastrados nas variações (uma consulta para todos). */
-async function withPayment(items: ProductListing[]): Promise<ProductListing[]> {
-  if (items.length === 0) return items;
+export async function withPayment<T extends { id: string; price: number }>(items: T[]): Promise<(T & PaymentFields)[]> {
+  if (items.length === 0) return items as (T & PaymentFields)[];
   const sql = await getSql();
   const extras = await variantExtrasSupported();
   const rows = await sql.query<{ product_id: string; cash: string | number | null; inst: number | string | null; free: number | string | null }>(
@@ -224,6 +224,9 @@ async function withPayment(items: ProductListing[]): Promise<ProductListing[]> {
     };
   });
 }
+
+/** Pix e parcelas (o mesmo cálculo da vitrine): usado também pelo Flash Drop da home. */
+type PaymentFields = Pick<ProductListing, "cashPrice" | "maxInstallments" | "installmentAmount" | "interestFree" | "freeInstallments" | "freeAmount">;
 
 // ---------------------------------------------------------------------------
 // Categories
