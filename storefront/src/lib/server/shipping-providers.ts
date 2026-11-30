@@ -2,6 +2,7 @@ import "server-only";
 import { env } from "./env";
 import type { ShippingChoice } from "@/lib/checkout-types";
 import { meRuntimeAfter401, type MeRuntime } from "./melhor-envio";
+import type { SfRuntime } from "./superfrete";
 
 export type ParcelProduct = {
   id?: string;
@@ -83,13 +84,11 @@ async function postJsonUa(url: string, token: string, userAgent: string, body: u
 }
 
 /** Cotação SuperFrete — POST /api/v0/calculator */
-export async function quoteSuperFrete(fromCep: string, toCep: string, products: ParcelProduct[], insuranceTotal: number): Promise<ShippingChoice[]> {
-  if (!env.superfreteToken) throw new ShippingProviderError("SUPERFRETE_TOKEN não configurado", "superfrete", 500);
-
-  const { ok, status, data } = await postJson(`${env.superfreteApiBase}/api/v0/calculator`, env.superfreteToken, {
+export async function quoteSuperFrete(sf: SfRuntime, fromCep: string, toCep: string, products: ParcelProduct[], insuranceTotal: number): Promise<ShippingChoice[]> {
+  const { ok, status, data } = await postJson(`${env.superfreteApiBase}/api/v0/calculator`, sf.token, {
     from: { postal_code: fromCep },
     to: { postal_code: toCep },
-    services: "1,2,17,3,33",
+    services: sf.services,
     options: {
       own_hand: false,
       receipt: false,
@@ -200,4 +199,42 @@ function meErrorMessage(data: unknown): string | null {
   const first = d.errors && Object.values(d.errors).flat().find((x) => typeof x === "string");
   if (typeof first === "string") return first;
   return typeof d.message === "string" ? d.message : null;
+}
+
+/** Serviço de uma transportadora, para a lista de escolha do painel. */
+export type CarrierService = { id: number; name: string; company: string };
+
+/** Serviços que a conta do Melhor Envio oferece (GET /api/v2/me/shipment/services). */
+export async function listMelhorEnvioServices(rt: MeRuntime): Promise<CarrierService[]> {
+  const res = await fetch(`${rt.base}/api/v2/me/shipment/services`, {
+    headers: { Accept: "application/json", Authorization: `Bearer ${rt.token}`, "User-Agent": rt.userAgent },
+    cache: "no-store",
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw new ShippingProviderError(`Melhor Envio respondeu ${res.status} ao listar os serviços.`, "melhor_envio", 502);
+  const data = (await res.json().catch(() => [])) as { id?: number; name?: string; company?: { name?: string } }[];
+  return (Array.isArray(data) ? data : [])
+    .filter((r) => Number.isFinite(Number(r.id)))
+    .map((r) => ({ id: Number(r.id), name: String(r.name ?? `Serviço ${r.id}`), company: String(r.company?.name ?? "") }))
+    .sort((a, b) => a.company.localeCompare(b.company) || a.id - b.id);
+}
+
+/**
+ * Serviços do SuperFrete: a API não tem lista própria, então cota um pacote de exemplo com todos os IDs conhecidos
+ * e usa o nome e a transportadora que voltam (inclusive dos que vierem com erro para esse trecho).
+ */
+export async function listSuperFreteServices(sf: SfRuntime, fromCep: string, catalog: string): Promise<CarrierService[]> {
+  const { ok, status, data } = await postJson(`${env.superfreteApiBase}/api/v0/calculator`, sf.token, {
+    from: { postal_code: fromCep },
+    to: { postal_code: "01310100" },
+    services: catalog,
+    options: { own_hand: false, receipt: false, insurance_value: 0, use_insurance_value: false },
+    products: [{ quantity: 1, weight: 1, height: 10, width: 15, length: 20 }],
+  });
+  if (!ok) throw new ShippingProviderError(`SuperFrete respondeu ${status} ao listar os serviços.`, "superfrete", 502);
+  const list = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+  return list
+    .filter((r) => Number.isFinite(Number(r.id)))
+    .map((r) => ({ id: Number(r.id), name: String(r.name ?? `Serviço ${r.id}`), company: String((r.company as { name?: string } | undefined)?.name ?? "") }))
+    .sort((a, b) => a.company.localeCompare(b.company) || a.id - b.id);
 }

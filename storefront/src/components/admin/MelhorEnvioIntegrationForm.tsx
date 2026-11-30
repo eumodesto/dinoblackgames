@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { CarrierServicePicker } from "./CarrierServicePicker";
 
 const input = "mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-dino-red";
 const primary = "rounded-xl bg-dino-red px-4 py-2.5 text-sm font-bold text-white transition hover:bg-dino-red-hover disabled:opacity-50";
@@ -10,7 +11,7 @@ type Settings = {
   enabled: boolean;
   environment: "sandbox" | "production";
   authMode: "token" | "oauth";
-  role: "primary" | "fallback";
+  role: "primary" | "fallback" | "combined";
   originCep: string;
   contactEmail: string;
   services: string;
@@ -210,15 +211,17 @@ export default function MelhorEnvioIntegrationForm({ callbackUrl, flash }: { cal
           <input type="number" min={0} max={30} value={form.extraDays} onChange={(e) => set("extraDays", Number(e.target.value))} className={input} />
           <span className="mt-1 block text-xs text-zinc-500">Somados ao prazo da transportadora.</span>
         </label>
-        <label className="text-sm text-zinc-300 md:col-span-2">Serviços (opcional)
-          <input value={form.services} onChange={(e) => set("services", e.target.value)} placeholder="Vazio = todos os serviços ativos na conta (ex.: 1,2,3,4,17)" className={`${input} font-mono`} />
-          <span className="mt-1 block text-xs text-zinc-500">IDs separados por vírgula. Ex.: 1 PAC, 2 SEDEX, 3 Jadlog .Package, 4 Jadlog .Com, 17 Mini Envios.</span>
-        </label>
-        <div className="text-sm text-zinc-300">Uso
+        <div className="text-sm text-zinc-300 md:col-span-3">Transportadoras e serviços
+          <CarrierServicePicker provider="me" value={form.services} onChange={(v) => set("services", v)} reloadKey={`${s.environment}-${s.tokenHint ?? ""}-${s.oauthConnected}`} emptyLabel="Nenhum marcado: todos os serviços ativos na sua conta" />
+          <span className="mt-1 block text-xs text-zinc-500">Marque só as transportadoras que quer oferecer no checkout. A lista vem da sua conta do Melhor Envio.</span>
+        </div>
+        <div className="text-sm text-zinc-300 md:col-span-3">Uso
           <select value={form.role} onChange={(e) => set("role", e.target.value as Settings["role"])} className={input}>
             <option value="primary">Principal{view.superfrete ? " (SuperFrete como reserva)" : ""}</option>
             <option value="fallback">Reserva (SuperFrete primeiro)</option>
+            <option value="combined">Juntar Melhor Envio e SuperFrete (mais barato de cada serviço)</option>
           </select>
+          {form.role === "combined" && <span className="mt-1 block text-xs text-zinc-500">As duas cotam ao mesmo tempo; o cliente vê as opções de ambas e, no mesmo serviço, fica o preço menor. Se uma falhar, valem as opções da outra.</span>}
         </div>
       </div>
       <div className="mt-4 flex flex-wrap gap-6 text-sm text-zinc-300">

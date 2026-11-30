@@ -4,6 +4,7 @@ import { env } from "@/lib/server/env";
 import { getMeStored, meAccount, meRuntime, publicView, saveMeStored, seal, type MeStored } from "@/lib/server/melhor-envio";
 import { canSealSecrets } from "@/lib/server/secret-box";
 import { quoteMelhorEnvio } from "@/lib/server/shipping-providers";
+import { sfRuntime } from "@/lib/server/superfrete";
 import { onlyDigits } from "@/lib/shipping";
 
 export const runtime = "nodejs";
@@ -18,7 +19,7 @@ async function view() {
     settings: publicView(s),
     canSeal: canSealSecrets(),
     envToken: Boolean(env.melhorEnvioToken),
-    superfrete: Boolean(env.superfreteToken),
+    superfrete: Boolean(await sfRuntime()),
   };
 }
 
@@ -61,7 +62,7 @@ export function PUT(req: Request) {
       enabled: body.enabled === true,
       environment,
       authMode,
-      role: body.role === "fallback" ? "fallback" : "primary",
+      role: body.role === "fallback" || body.role === "combined" ? body.role : "primary",
       originCep,
       contactEmail,
       services,

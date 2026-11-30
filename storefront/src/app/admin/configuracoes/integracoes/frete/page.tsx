@@ -1,8 +1,10 @@
 import { headers } from "next/headers";
 import { BackLink } from "@/components/admin/BackLink";
 import MelhorEnvioIntegrationForm from "@/components/admin/MelhorEnvioIntegrationForm";
+import SuperFreteIntegrationForm from "@/components/admin/SuperFreteIntegrationForm";
 import { env } from "@/lib/server/env";
 import { getMeStored } from "@/lib/server/melhor-envio";
+import { getSfStored, sfRuntime } from "@/lib/server/superfrete";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +12,7 @@ function Status({ ok, children }: { ok: boolean; children: React.ReactNode }) {
   return <span className="gd-status" data-state={ok ? "teal" : "ochre"}><i aria-hidden="true" />{children}</span>;
 }
 
-/** Frete: conexão com o Melhor Envio pelo painel e situação das demais transportadoras (variáveis de ambiente). */
+/** Frete: Melhor Envio e SuperFrete configurados pelo painel (com as variáveis de ambiente como reserva) e a situação. */
 export default async function ShippingIntegrationPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const h = await headers();
@@ -22,11 +24,13 @@ export default async function ShippingIntegrationPage({ searchParams }: { search
 
   const me = await getMeStored();
   const mePanel = me.enabled && Boolean(me.authMode === "oauth" ? me.oauth : me.token);
-  const superfrete = Boolean(env.superfreteToken);
+  const [sfStored, sf] = await Promise.all([getSfStored(), sfRuntime()]);
+  const superfrete = Boolean(sf);
+  const sfText = sf ? (sf.source === "panel" ? "Ativo com a chave do painel." : "Ativo com a variável do servidor.") : !sfStored.enabled ? "Desligado no painel." : "Sem chave (opcional).";
   const origin = me.originCep || env.shippingOriginCep;
   const rows: { name: string; text: string; ok: boolean; variable?: string }[] = [
     { name: "Melhor Envio", text: mePanel ? `Conectado pelo painel (${me.environment === "sandbox" ? "sandbox" : "produção"}).` : env.melhorEnvioToken ? "Usando a variável do servidor." : "Não conectado.", ok: mePanel || Boolean(env.melhorEnvioToken), variable: mePanel ? undefined : "MELHOR_ENVIO_TOKEN" },
-    { name: "SuperFrete", text: superfrete ? "Chave configurada." : "Chave ausente (opcional).", ok: superfrete, variable: "SUPERFRETE_TOKEN" },
+    { name: "SuperFrete", text: sfText, ok: superfrete, variable: sf?.source === "panel" ? undefined : "SUPERFRETE_TOKEN" },
     { name: "CEP de origem", text: origin.length === 8 ? `${origin.slice(0, 5)}-${origin.slice(5)}` : "Não definido: usa o CEP salvo nas configurações da loja ou o padrão.", ok: origin.length === 8 },
   ];
   const ready = mePanel || superfrete || Boolean(env.melhorEnvioToken);
@@ -41,6 +45,8 @@ export default async function ShippingIntegrationPage({ searchParams }: { search
       </div>
 
       <MelhorEnvioIntegrationForm callbackUrl={callbackUrl} flash={flash} />
+
+      <SuperFreteIntegrationForm />
 
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -64,7 +70,6 @@ export default async function ShippingIntegrationPage({ searchParams }: { search
         <p className="mt-4 text-xs leading-5 text-zinc-500">
           Sem nenhuma transportadora ativa, o cliente vê um aviso para combinar a entrega pelo WhatsApp (a retirada na loja continua para CEPs do DF).
           Produtos sem peso e medidas são cotados com um pacote padrão de 800 g e 30 × 12 × 40 cm: preencha em Produtos → Dimensões para entrega.
-          A SuperFrete continua pela variável de ambiente <code className="text-zinc-300">SUPERFRETE_TOKEN</code>.
         </p>
       </section>
     </div>

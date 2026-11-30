@@ -13,7 +13,8 @@ export const ME_SETTING = "melhor_envio_config";
 
 export type MeEnvironment = "sandbox" | "production";
 export type MeAuthMode = "token" | "oauth";
-export type MeRole = "primary" | "fallback";
+/** primary = Melhor Envio primeiro; fallback = SuperFrete primeiro; combined = as duas juntas (mais barato de cada serviço). */
+export type MeRole = "primary" | "fallback" | "combined";
 
 export const ME_BASE: Record<MeEnvironment, string> = {
   sandbox: "https://sandbox.melhorenvio.com.br",
@@ -67,7 +68,7 @@ function merge(raw: unknown): MeStored {
     ...v,
     environment: isEnv(v.environment) ? v.environment : ME_DEFAULTS.environment,
     authMode: v.authMode === "oauth" ? "oauth" : "token",
-    role: v.role === "fallback" ? "fallback" : "primary",
+    role: v.role === "fallback" || v.role === "combined" ? v.role : "primary",
     originCep: onlyDigits(String(v.originCep ?? "")).slice(0, 8),
     extraDays: Math.max(0, Math.min(30, Math.trunc(Number(v.extraDays) || 0))),
   };

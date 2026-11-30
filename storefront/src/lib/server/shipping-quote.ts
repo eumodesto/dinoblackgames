@@ -4,6 +4,7 @@ import { isValidCep, onlyDigits, pickupOption } from "@/lib/shipping";
 import { env } from "./env";
 import { getSql } from "./sql";
 import { meRuntime } from "./melhor-envio";
+import { sfRuntime } from "./superfrete";
 import {
   quoteMelhorEnvio,
   quoteSuperFrete,
@@ -21,7 +22,7 @@ export type QuotePackageInput = {
   weightGrams?: number;
 };
 
-async function originCep(panelCep?: string): Promise<string> {
+export async function originCep(panelCep?: string): Promise<string> {
   if (panelCep && panelCep.length === 8) return panelCep;
   if (env.shippingOriginCep.length === 8) return env.shippingOriginCep;
   try {
@@ -114,18 +115,48 @@ type Attempt = { name: string; run: () => Promise<ShippingChoice[]> };
 async function attempts(toCep: string, products: ParcelProduct[], insuranceTotal: number): Promise<{ list: Attempt[]; key: string }> {
   const me = await meRuntime();
   const from = await originCep(me?.originCep);
-  const sf: Attempt | null = env.superfreteToken ? { name: "SuperFrete", run: () => quoteSuperFrete(from, toCep, products, insuranceTotal) } : null;
+  const sfrt = await sfRuntime();
+  const sf: Attempt | null = sfrt ? { name: "SuperFrete", run: () => quoteSuperFrete(sfrt, from, toCep, products, insuranceTotal) } : null;
   const mel: Attempt | null = me ? { name: "Melhor Envio", run: () => quoteMelhorEnvio(me, from, toCep, products) } : null;
 
   let order: (Attempt | null)[];
-  if (me?.source === "panel") order = me.role === "primary" ? [mel, sf] : [sf, mel];
+  // Juntar: as duas cotam ao mesmo tempo e o cliente vê as opções de ambas (o mais barato de cada serviço).
+  if (me?.source === "panel" && me.role === "combined" && mel && sf) return { list: [combined(mel, sf)], key: cacheKey(from, toCep, products, insuranceTotal, ["combined"], me, sfrt) };
+  if (me?.source === "panel") order = me.role === "fallback" ? [sf, mel] : [mel, sf];
   else if (env.shippingProvider === "superfrete") order = [sf];
   else if (env.shippingProvider === "melhor_envio") order = [mel];
   else order = [sf, mel];
 
   const list = order.filter((a): a is Attempt => a !== null);
-  const key = JSON.stringify([from, toCep, products, insuranceTotal, list.map((a) => a.name), me?.environment, me?.services, me?.receipt, me?.ownHand, me?.extraDays]);
-  return { list, key };
+  return { list, key: cacheKey(from, toCep, products, insuranceTotal, list.map((a) => a.name), me, sfrt) };
+}
+
+function cacheKey(from: string, toCep: string, products: ParcelProduct[], insuranceTotal: number, names: string[], me: Awaited<ReturnType<typeof meRuntime>>, sf: Awaited<ReturnType<typeof sfRuntime>>) {
+  return JSON.stringify([from, toCep, products, insuranceTotal, names, me?.environment, me?.services, me?.receipt, me?.ownHand, me?.extraDays, sf?.services, sf?.source]);
+}
+
+const norm = (v: string) => v.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Cota nas duas ao mesmo tempo e junta: o mesmo serviço (transportadora + nome) fica só com o mais barato. */
+function combined(a: Attempt, b: Attempt): Attempt {
+  return {
+    name: `${a.name} + ${b.name}`,
+    run: async () => {
+      const results = await Promise.allSettled([a.run(), b.run()]);
+      const ok = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+      if (!ok.length) {
+        const errors = results.map((r, i) => (r.status === "rejected" ? (r.reason instanceof Error ? r.reason.message : `${[a, b][i].name} falhou`) : `${[a, b][i].name} sem opções`));
+        throw new ShippingProviderError(errors.join(" · "), "melhor_envio", 502);
+      }
+      const best = new Map<string, ShippingChoice>();
+      for (const choice of ok) {
+        const key = norm(choice.name);
+        const current = best.get(key);
+        if (!current || choice.price < current.price || (choice.price === current.price && choice.etaDays < current.etaDays)) best.set(key, choice);
+      }
+      return [...best.values()].sort((x, y) => x.price - y.price || x.etaDays - y.etaDays);
+    },
+  };
 }
 
 // Cache curto: o checkout cota várias vezes o mesmo carrinho (e recalcula ao criar o pedido).
