@@ -50,7 +50,8 @@ function variantDims(v: Record<string, unknown>, shared: Dims, index: number): D
 function parseVariants(body: Record<string, unknown>, shared: { weightGrams: number | null; widthMm: number | null; heightMm: number | null; lengthMm: number | null }): Variant[] {
   const raw = Array.isArray(body.variants) ? body.variants : [];
   if (raw.length === 0) throw new CheckoutError("Informe ao menos uma variação com preço.");
-  if (raw.length > 60) throw new CheckoutError("Muitas variações (máximo 60).");
+  // Sem limite de negócio: o teto só protege o servidor de um envio absurdo (bem acima de qualquer catálogo real).
+  if (raw.length > 5000) throw new CheckoutError("Variações demais num produto só (acima de 5.000).");
   return raw.map((entry, index) => {
     const v = (entry ?? {}) as Record<string, unknown>;
     const options = Object.fromEntries(Object.entries((v.options ?? {}) as Record<string, unknown>).map(([k, val]) => [text(k), text(val)]).filter(([k, val]) => k && val));
@@ -89,7 +90,7 @@ type ParsedOption = { code: string; name: string; display: OptionDisplay; values
  */
 function parseOptions(raw: unknown, typed: boolean): ParsedOption[] {
   const list = Array.isArray(raw) ? raw : [];
-  if (list.length > 8) throw new CheckoutError("Muitas opções (máximo 8).");
+  if (list.length > 100) throw new CheckoutError("Opções demais num produto só (acima de 100).");
   return list.map((o, i) => {
     const entry = (o ?? {}) as Record<string, unknown>;
     const optName = text(entry.name).slice(0, 60);
@@ -105,7 +106,7 @@ function parseOptions(raw: unknown, typed: boolean): ParsedOption[] {
       const price = display === "multiselect" && obj && obj.price !== "" && obj.price != null ? money(obj.price, `Acréscimo de "${label}"`) : 0;
       return [{ label, swatch, price }];
     });
-    if (values.length > 40) throw new CheckoutError(`"${optName}" tem valores demais (máximo 40).`);
+    if (values.length > 1000) throw new CheckoutError(`"${optName}" tem valores demais (acima de 1.000).`);
     return { code: text(entry.code) || slugify(optName).replace(/-/g, "_"), name: optName, display, values, position: i };
   }).filter((o) => o.name && o.values.length);
 }
@@ -123,6 +124,12 @@ export async function saveAdminProduct(body: Record<string, unknown>, id?: strin
   if (!CONDITIONS.has(condition)) throw new CheckoutError("Condição inválida.");
   if (!STATUSES.has(status)) throw new CheckoutError("Status inválido.");
   if (visibility !== "visible" && visibility !== "hidden") throw new CheckoutError("Visibilidade inválida.");
+
+  const slugWasSent = body.slug !== undefined;
+  const requestedSlug = slugWasSent ? slugify(text(body.slug)) : undefined;
+  if (slugWasSent && !requestedSlug) throw new CheckoutError("Slug inválido.");
+  const productSlug = requestedSlug ?? (!id ? slugify(name) : undefined);
+  if (!productSlug && !id) throw new CheckoutError("Slug inválido.");
 
   const videoUrl = text(body.videoUrl);
   const video = videoUrl ? parseVideoUrl(videoUrl) : null;
@@ -158,7 +165,7 @@ export async function saveAdminProduct(body: Record<string, unknown>, id?: strin
 
   const payload: Record<string, unknown> = {
     ...(id ? { id } : {}), name, categoryId: categoryId || undefined, productType, typeLabel: TYPE_LABEL[productType], condition, status, visibility,
-    sku: text(body.sku) || undefined, slug: id ? undefined : text(body.slug) || slugify(name),
+    sku: text(body.sku) || undefined, ...(productSlug ? { slug: productSlug } : {}),
     brand: text(body.brand), platform: text(body.platform), releaseYear: text(body.releaseYear),
     tagline: text(body.tagline), description: text(body.description).slice(0, 20000), badge: text(body.badge),
     warrantyMonths: Math.max(0, Math.trunc(Number(body.warrantyMonths) || 0)), warrantyText: text(body.warrantyText),
@@ -173,14 +180,19 @@ export async function saveAdminProduct(body: Record<string, unknown>, id?: strin
     ...((await mediaOptionSupported()) ? { imageOption } : {}),
   };
   const sql = await getSql();
+  if (id && productSlug) {
+    const [conflict] = await sql.query<{ id: string }>("select id from products where slug = $1 and id <> $2::uuid limit 1", [productSlug, id]);
+    if (conflict) throw new CheckoutError("Já existe outro produto usando esse slug.");
+  }
   const [row] = await sql.query<{ saved: { id: string; sku: string; slug: string } }>("select save_product($1::jsonb) as saved", [JSON.stringify(payload)]);
+  if (id && productSlug) await sql.query("update products set slug = $2, updated_at = now() where id = $1::uuid", [id, productSlug]);
   // Parcelas sem juros (a loja assume os juros até N parcelas). Campo ausente no corpo = mantém o valor gravado.
   if (body.interestFreeInstallments !== undefined) {
     const free = Math.min(12, Math.max(0, Math.trunc(Number(body.interestFreeInstallments)) || 0));
     await sql.query("update products set interest_free_installments = $2 where id = $1::uuid", [row.saved.id, free]);
   }
   await applyProductHighlights(row.saved.id, highlightOps);
-  return row.saved;
+  return { ...row.saved, ...(productSlug ? { slug: productSlug } : {}) };
 }
 
 /**

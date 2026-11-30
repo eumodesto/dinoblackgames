@@ -7,6 +7,7 @@ import { MediaPicker } from "./MediaPicker";
 import { RichTextEditor } from "./RichTextEditor";
 import { ProductHighlightsSection, defaultUsage, emptyHighlight, emptyHighlights, isoToLocalInput, localInputToIso, type HighlightUsage, type HighlightsState } from "./ProductHighlightsSection";
 import { normalizeTags, optionCode, parseSpecsText, parseVideoUrl, specsToText } from "@/lib/catalog-normalize";
+import { slugify } from "@/lib/slug";
 import type { ProductDetail } from "@/lib/server/catalog";
 import { ProductPreview } from "./ProductPreview";
 import { emptyPresets, isColorOption, isDisplay, presetByCode, presetByName, resolveImageOption, type OptionValueDef, type SavedPresets } from "@/lib/variant-options";
@@ -63,6 +64,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
   const [photoTab, setPhotoTab] = useState("all");
   // Dados salvos que o formulário não edita (endereço, destaques do produto, vendidos, nota): só para a prévia.
   const [saved, setSaved] = useState<{ slug: string; highlights: ProductDetail["highlights"]; soldCount: number; rating: number | null } | null>(null);
+  const [slugEdited, setSlugEdited] = useState(Boolean(productId));
 
   useEffect(() => {
     fetch("/api/admin/products").then((r) => r.json()).then((data) => { setMeta({ categories: data.categories ?? [], locations: data.locations ?? [], tags: data.tags ?? [] }); setExtras(Boolean(data.variantExtras)); setTyped(Boolean(data.optionTypes)); setMediaOptions(Boolean(data.mediaOptions)); if (!productId && data.highlightUsage) setUsage(data.highlightUsage); }).catch(() => setMessage("Não foi possível carregar categorias."));
@@ -70,6 +72,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
     if (!productId) return;
     fetch(`/api/admin/products/${productId}`).then((r) => r.json()).then((data) => {
       const p = data.product;
+      setSlugEdited(true);
       setSaved({ slug: p.slug ?? "", highlights: Array.isArray(p.highlights) ? p.highlights : [], soldCount: Number(p.sold_count ?? 0), rating: p.rating != null ? Number(p.rating) : null });
       const facets = Object.fromEntries((data.facets ?? []).map((f: { key: string; value: string }) => [f.key, f.value]));
       const first = data.variants?.[0] ?? {};
@@ -80,7 +83,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
       }
       if (data.highlightUsage) setUsage(data.highlightUsage);
       setForm({
-        name: p.name ?? "", sku: p.sku ?? "", categoryId: p.category_id ?? "", brand: p.brand ?? "", platform: facets.platform ?? "", releaseYear: facets.release_year ?? "",
+        name: p.name ?? "", slug: p.slug ?? "", sku: p.sku ?? "", categoryId: p.category_id ?? "", brand: p.brand ?? "", platform: facets.platform ?? "", releaseYear: facets.release_year ?? "",
         tagline: p.tagline ?? "", description: p.description ?? "", condition: p.condition ?? "novo", status: p.status ?? "draft", visibility: p.visibility ?? "visible",
         warrantyMonths: String(p.warranty_months ?? 12), warrantyText: p.warranty_text ?? "", videoUrl: p.video_url ?? "", badge: p.badge ?? "",
         interestFreeInstallments: String(p.interest_free_installments ?? 0),
@@ -328,7 +331,8 @@ export function AdminProductForm({ productId }: { productId?: string }) {
   return <form onSubmit={submit} className="space-y-6">
     <ProductPreview open={previewOpen} onOpenChange={setPreviewOpen} product={previewProduct} />
     <div className={`${card} md:grid-cols-2`}>
-      {field("name", "Nome comercial *", { placeholder: "Ex.: PlayStation 5 Slim 1TB" })}
+      <label className="block"><span className={label}>Nome comercial *</span><input required className={input} value={form.name ?? ""} placeholder="Ex.: PlayStation 5 Slim 1TB" onChange={(e) => { const name = e.target.value; setForm((current) => ({ ...current, name, slug: slugEdited ? (current.slug ?? "") : slugify(name) })); }} /></label>
+      <label className="block"><span className={label}>Slug do produto *</span><input required className={input} value={form.slug ?? ""} placeholder="gerado pelo nome" onChange={(e) => { const value = e.target.value; setSlugEdited(true); set("slug", value); }} /><span className="mt-1 block text-[11px] text-zinc-500">Usado no endereço /produto/slug. Ao trocar, o endereço antigo continua redirecionando.</span></label>
       {field("sku", "ID DinoBlack (SKU)", { placeholder: "Gerado automaticamente: DB-JGO-00001", readOnly: Boolean(productId) })}
       <label className="block"><span className={label}>Tipo de produto *</span><AdminSelect value={type} onValueChange={setType} options={TYPES.map(([value, title]) => ({ value, label: title }))} aria-label="Tipo de produto" /></label>
       <label className="block"><span className={label}>Categoria *</span><AdminSelect value={form.categoryId ?? ""} onValueChange={(value) => set("categoryId", value)} required options={[{ value: "", label: "Selecione..." }, ...meta.categories.map((c) => ({ value: c.id, label: c.name }))]} aria-label="Categoria" /></label>
@@ -460,7 +464,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
         />
         </div>
       ))}</div>}
-      {hasOptions && options.length < 8 && <button type="button" className={`${ghost} justify-self-start`} onClick={addOption}>+ Outra opção</button>}
+      {hasOptions && <button type="button" className={`${ghost} justify-self-start`} onClick={addOption}>+ Outra opção</button>}
 
       <VariantMatrix
         variants={variants}
