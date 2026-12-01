@@ -1,4 +1,5 @@
 import "server-only";
+import { fold } from "@/lib/catalog-normalize";
 import { getSql, type Sql } from "./sql";
 import { decodeEntities } from "@/lib/html-entities";
 import { isLegacySql } from "@/lib/legacy-orders";
@@ -213,6 +214,17 @@ export async function withPayment<T extends { id: string; price: number }>(items
     const free = Number(r?.free ?? 0);
     const top = maxInstallmentOption(plan, item.price, productMax, free);
     const bestFree = maxInterestFreeOption(plan, item.price, productMax, free);
+    if (plan.source !== "gateway") {
+      return {
+        ...item,
+        cashPrice: cash != null && cash > 0 && cash < item.price ? cash : null,
+        maxInstallments: 1,
+        installmentAmount: null,
+        interestFree: false,
+        freeInstallments: 0,
+        freeAmount: null,
+      };
+    }
     return {
       ...item,
       cashPrice: cash != null && cash > 0 && cash < item.price ? cash : null,
@@ -314,6 +326,21 @@ export type ShopFilters = {
   collectionSlug?: string;
 };
 
+const SEARCH_STOPWORDS = new Set(["a", "as", "o", "os", "e", "de", "da", "do", "das", "dos", "em", "no", "na", "nos", "nas", "com", "para", "por", "um", "uma"]);
+const SEARCH_ALIASES: Record<string, string[]> = {
+  ps1: ["ps1", "playstation 1"], ps2: ["ps2", "playstation 2"], ps3: ["ps3", "playstation 3"],
+  ps4: ["ps4", "playstation 4"], ps5: ["ps5", "playstation 5"],
+  xbox: ["xbox", "microsoft"], x360: ["x360", "xbox 360"],
+  switch: ["switch", "nintendo switch"], nintendo: ["nintendo", "switch"],
+  pc: ["pc", "computador"], notebook: ["notebook", "laptop"],
+  controle: ["controle", "controller", "gamepad"], headset: ["headset", "fone gamer"],
+  gpu: ["gpu", "placa de video"], ssd: ["ssd", "solid state"],
+};
+
+// O banco não depende da extensão unaccent: esta tradução cobre os acentos usados
+// no catálogo e faz "acessorios" encontrar "acessórios".
+const FOLD_SQL = (expression: string) => `translate(lower(coalesce(${expression}, '')), 'áàãâäéèêëíìîïóòõôöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')`;
+
 /** Categorias ocultas no admin (is_active = false): o nome não aparece em cartões nem na página do produto. */
 async function hiddenCategorySlugs(): Promise<Set<string>> {
   const sql = await getSql();
@@ -329,21 +356,45 @@ export async function getProductListings(filters: ShopFilters = {}): Promise<Pro
   return (await queryListings(filters, false)).items;
 }
 
+/** Sugestões rápidas para o autocomplete do cabeçalho, sem carregar os dados de pagamento. */
+export async function getProductSearchSuggestions(q: string, limit = 8): Promise<ProductListing[]> {
+  return (await queryListings({ q: q.trim().slice(0, 80), limit }, false, false)).items;
+}
+
 /** Uma página do catálogo (limit/offset) junto com o total de itens que combinam com os filtros. */
 export async function getProductListingsPage(filters: ShopFilters): Promise<{ items: ProductListing[]; total: number }> {
   return queryListings(filters, true);
 }
 
-async function queryListings(filters: ShopFilters, withTotal: boolean): Promise<{ items: ProductListing[]; total: number }> {
+async function queryListings(filters: ShopFilters, withTotal: boolean, includePayment = true): Promise<{ items: ProductListing[]; total: number }> {
   const sql = await getSql();
   const conditions: string[] = [];
   const params: unknown[] = [];
   let n = 0;
 
   if (filters.q) {
-    n++;
-    conditions.push(`(lower(name) like '%' || lower($${n}) || '%' or lower(category_name) like '%' || lower($${n}) || '%' or id in (select pt.product_id from product_tags pt join tags t on t.id = pt.tag_id where t.is_active and lower(t.name) like '%' || lower($${n}) || '%'))`);
-    params.push(filters.q);
+    const folded = fold(filters.q);
+    const rawTerms = folded.split(/\s+/).filter((term) => term && !SEARCH_STOPWORDS.has(term));
+    const terms = rawTerms.length > 0 ? rawTerms : [folded];
+    const listingFields = ["name", "sku", "slug", "category_name", "badge"];
+    const productFields = ["p.brand", "p.tagline", "p.description", "p.seo_title", "p.seo_description"];
+    terms.forEach((term) => {
+      const variants = SEARCH_ALIASES[term] ?? [term];
+      const placeholders = variants.map((variant) => {
+        n++;
+        params.push(variant);
+        return `$${n}`;
+      });
+      const like = (expression: string) => placeholders.map((placeholder) => `${FOLD_SQL(expression)} like '%' || ${placeholder} || '%'`).join(" or ");
+      conditions.push(`(${[
+        ...listingFields.map(like),
+        `id in (select p.id from products p where ${productFields.map(like).join(" or ")})`,
+        `id in (select pt.product_id from product_tags pt join tags t on t.id = pt.tag_id where t.is_active and (${like("t.name")}))`,
+        `id in (select pf.product_id from product_facets pf where ${like("pf.facet_value")})`,
+      ].join(" or ")})`);
+    });
+    // Cada termo precisa aparecer em algum campo; assim "ps5 slim" encontra
+    // produtos com as palavras separadas, sem exigir a frase inteira exata.
   }
   if (filters.categoria) {
     n++;
@@ -412,7 +463,11 @@ async function queryListings(filters: ShopFilters, withTotal: boolean): Promise<
     const [row] = await sql.query<{ n: number }>(`select count(*)::int as n from v_product_listing ${where}`, params);
     total = Number(row?.n ?? 0);
   }
-  return { items: await withPayment(maskHiddenCategory(rows.map(toListing), await hiddenCategorySlugs())), total };
+  const rawListings = rows.map(toListing);
+  // O autocomplete já filtra visibilidade no SQL e não precisa da consulta
+  // extra para mascarar categorias desativadas; isso deixa a resposta rápida.
+  const listings = includePayment ? maskHiddenCategory(rawListings, await hiddenCategorySlugs()) : rawListings;
+  return { items: includePayment ? await withPayment(listings) : listings, total };
 }
 
 export async function getProductCount(): Promise<number> {

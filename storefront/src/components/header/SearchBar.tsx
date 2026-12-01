@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useStoreCategories } from "./useStoreCategories";
@@ -17,6 +19,9 @@ import {
   AlignRightIcon,
   type AlignRightIconHandle,
 } from "@/components/icons/align-right-icon";
+import { formatBRL } from "@/lib/types";
+
+type SearchSuggestion = { id: string; slug: string; name: string; image: string; price: number; compareAt: number | null };
 
 type SearchBarProps = {
   /** Inclui o seletor de categorias dentro da barra (mobile). */
@@ -28,6 +33,8 @@ export function SearchBar({ withCategories = false }: SearchBarProps) {
   const [open, setOpen] = useState(false);
   const [catsOpen, setCatsOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
+  const [searching, setSearching] = useState(false);
   const router = useRouter();
   const menuIconRef = useRef<AlignRightIconHandle>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -42,6 +49,28 @@ export function SearchBar({ withCategories = false }: SearchBarProps) {
     document.addEventListener("mousedown", onClick);
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
+
+  useEffect(() => {
+    const term = query.trim();
+    if (term.length < 2) {
+      setSuggestions([]);
+      setSearching(false);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setSearching(true);
+      fetch(`/api/products/search?q=${encodeURIComponent(term)}`, { signal: controller.signal })
+        .then((response) => response.ok ? response.json() : { products: [] })
+        .then((data: { products?: SearchSuggestion[] }) => setSuggestions(data.products ?? []))
+        .catch(() => { if (!controller.signal.aborted) setSuggestions([]); })
+        .finally(() => { if (!controller.signal.aborted) setSearching(false); });
+    }, 160);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
 
   function submit(term: string = query) {
     const q = term.trim();
@@ -124,7 +153,7 @@ export function SearchBar({ withCategories = false }: SearchBarProps) {
             placeholder={
               withCategories
                 ? "Buscar na DinoBlack..."
-                : "Buscar produtos, marcas, gadgets..."
+                : "Buscar produtos, marcas, categorias..."
             }
             className="min-w-0 flex-1 bg-transparent text-sm text-gray-900 outline-none placeholder:text-gray-400 dark:text-white"
             aria-label="Buscar produtos"
@@ -164,6 +193,42 @@ export function SearchBar({ withCategories = false }: SearchBarProps) {
 
       {open && (
         <div className="absolute left-0 right-0 top-[calc(100%+10px)] z-50 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950">
+          {query.trim().length >= 2 ? (
+            <div>
+              <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3 dark:border-zinc-800">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Produtos encontrados</span>
+                {searching && <span className="text-xs text-gray-400">Buscando…</span>}
+              </div>
+              <div className="divide-y divide-gray-100 dark:divide-zinc-800">
+                {suggestions.map((product) => (
+                  <Link
+                    key={product.id}
+                    href={`/produto/${product.slug}`}
+                    onClick={() => setOpen(false)}
+                    className="flex items-center gap-3 px-4 py-2.5 transition hover:bg-gray-50 dark:hover:bg-zinc-900"
+                  >
+                    <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-gray-100 dark:bg-zinc-800">
+                      {product.image && <Image src={product.image} alt="" fill sizes="48px" className="object-contain p-1" />}
+                    </div>
+                    <span className="min-w-0 flex-1">
+                      <span className="block line-clamp-2 text-sm font-bold leading-tight text-gray-900 dark:text-white">{product.name}</span>
+                      <span className="mt-1 block font-mono text-xs font-bold text-dino-red">{formatBRL(product.price)}</span>
+                    </span>
+                    <span aria-hidden className="text-gray-400">→</span>
+                  </Link>
+                ))}
+                {!searching && suggestions.length === 0 && <p className="px-4 py-5 text-sm text-gray-500 dark:text-zinc-400">Nenhum produto encontrado.</p>}
+              </div>
+              <Link
+                href={`/loja?q=${encodeURIComponent(query.trim())}`}
+                onClick={() => setOpen(false)}
+                className="block border-t border-gray-100 px-4 py-3 text-center text-xs font-black text-dino-red hover:bg-dino-red/5 dark:border-zinc-800"
+              >
+                Ver todos os resultados
+              </Link>
+            </div>
+          ) : (
+          <>
           <div className="border-b border-gray-100 p-4 dark:border-zinc-800">
             <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-gray-400">
               <span className="text-dino-red">↗</span>
@@ -206,6 +271,8 @@ export function SearchBar({ withCategories = false }: SearchBarProps) {
               ))}
             </div>
           </div>
+          </>
+          )}
         </div>
       )}
     </div>

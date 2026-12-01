@@ -1,6 +1,7 @@
 import { CategorySection } from "@/components/home/CategorySection";
 import { HeroBanners } from "@/components/home/HeroBanners";
 import { ProductCarousel } from "@/components/home/ProductCarousel";
+import { InstagramBanner } from "@/components/home/InstagramBanner";
 import { getBanners, getCategories, getProductListings } from "@/lib/server/catalog";
 import { getHomeHighlights } from "@/lib/server/highlights";
 
@@ -59,6 +60,7 @@ export default async function HomePage() {
           />
         </div>
       </section>
+      <InstagramBanner />
     </div>
   );
 }

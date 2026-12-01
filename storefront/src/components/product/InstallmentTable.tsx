@@ -14,6 +14,14 @@ const FALLBACK: InstallmentPlan = { rates: Array.from({ length: 12 }, () => 0), 
 export function InstallmentTable({ price, productMax, interestFree, plan }: { price: number; productMax: number; interestFree: number; plan?: InstallmentPlan }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
+  if (plan?.source === "fallback") {
+    return (
+      <div className="mt-3 rounded-2xl border border-gray-200 bg-white px-3.5 py-3 dark:border-zinc-800 dark:bg-zinc-950">
+        <p className="text-sm font-bold text-gray-900 dark:text-white">Parcelamento no cartão de crédito</p>
+        <p className="mt-1 text-xs text-gray-500 dark:text-zinc-400">Consulte as condições e os juros aplicados pelo Mercado Pago no checkout.</p>
+      </div>
+    );
+  }
   const options = installmentOptions(plan ?? FALLBACK, price, productMax, interestFree);
   if (options.length < 2) return null;
 

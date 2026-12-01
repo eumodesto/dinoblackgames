@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title>DinoBlack Games</title>
+  <rect width="512" height="512" rx="112" fill="#050507"/>
+  <path d="M92 118h126c91 0 146 51 146 138s-55 138-146 138H92V118Zm96 78v120h28c36 0 53-21 53-60s-17-60-53-60h-28Z" fill="#e11d2e"/>
+  <path d="M286 118h112c48 0 78 28 78 70 0 26-12 45-35 55 29 10 45 31 45 63 0 56-37 88-95 88H286v-78h93c13 0 20-8 20-19s-7-19-20-19h-93v-71h84c12 0 19-7 19-18s-7-18-19-18h-84v-73Z" fill="#fff"/>
+  <path d="M92 410h328" stroke="#e11d2e" stroke-width="18" stroke-linecap="round"/>
+</svg>

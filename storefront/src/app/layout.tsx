@@ -16,6 +16,10 @@ export const metadata: Metadata = {
   title: "DinoBlack Games e Informática",
   description:
     "Loja DinoBlack — Consoles, PC Gamer, Retro e Notebooks. Novos e seminovos.",
+  icons: {
+    icon: "/icon.svg",
+    shortcut: "/icon.svg",
+  },
 };
 
 // Trava o zoom por pinça e por toque duplo no celular; a página não é ampliada nem deslocada.
