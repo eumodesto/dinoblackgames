@@ -26,15 +26,16 @@ export function InstagramBanner() {
           </div>
         </div>
 
-        <div className="order-3 relative mx-auto aspect-[1.5] w-full max-w-[28rem] overflow-hidden border border-white/5 shadow-[0_18px_70px_rgba(0,0,0,0.7)] sm:max-w-[32rem] lg:order-2">
+        <div className="order-3 relative mx-auto aspect-[1.5] w-full max-w-[28rem] overflow-hidden sm:max-w-[32rem] lg:order-2">
           <Image
-            src="/brand/instagram-banner-reference.png"
+            src="/brand/instagram-feed.png"
             alt="Mosaico de publicações da DinoBlack Games no Instagram"
             fill
             sizes="(min-width: 1024px) 512px, 100vw"
-            className="object-cover object-center opacity-80 transition duration-700 hover:scale-105 hover:opacity-95"
+            className="object-cover object-center opacity-75 [mask-image:linear-gradient(to_bottom,transparent_0%,black_14%,black_78%,transparent_100%)] [transform:perspective(700px)_rotateY(-10deg)_rotateZ(-4deg)_scale(1.08)] transition duration-700 hover:opacity-95 hover:[transform:perspective(700px)_rotateY(-8deg)_rotateZ(-3deg)_scale(1.12)]"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-black/25 via-transparent to-black/30" />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/55 via-transparent to-black/55" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black via-black/50 to-transparent" />
         </div>
 
         <a
