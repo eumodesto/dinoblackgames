@@ -10,6 +10,7 @@
   --dino-control: #d7d9d8;
   --dino-graphite: #2a2f35;
   --dino-cyan: #5fc4e2;
+  --dino-green: #16a34a;
   --page-bg: #f1f3f6;
   --page-bg-dark: #050507;
   --surface: #ffffff;
@@ -28,6 +29,7 @@
   --color-dino-control: var(--dino-control);
   --color-dino-graphite: var(--dino-graphite);
   --color-dino-cyan: var(--dino-cyan);
+  --color-dino-green: var(--dino-green);
   --color-page: var(--page-bg);
   --color-page-dark: var(--page-bg-dark);
   --font-nunito: "Nunito Sans", ui-sans-serif, system-ui, sans-serif;

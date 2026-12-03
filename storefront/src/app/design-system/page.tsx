@@ -33,6 +33,7 @@ const BRAND_COLORS = [
   { name: "dino-silver", hex: "#e5e5e5", note: "Definido na marca", used: false },
   { name: "dino-control", hex: "#d7d9d8", note: "Definido na marca", used: false },
   { name: "dino-cyan", hex: "#5fc4e2", note: "Definido na marca", used: false },
+  { name: "dino-green", hex: "#16a34a", note: "Preços e condições de pagamento", used: true },
 ];
 
 const SURFACES = [

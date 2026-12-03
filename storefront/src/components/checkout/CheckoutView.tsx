@@ -730,7 +730,14 @@ export function CheckoutView({ account }: { account: CheckoutAccount }) {
                   </p>
                 )}
                 {cfg?.publicKey ? (
-                  <PaymentBrick method={paymentMethod} publicKey={cfg.publicKey} amount={order?.total ?? total} email={customer.email} maxInstallments={order?.maxInstallments ?? cfg.maxInstallments} onSubmit={pay} />
+                  <div className="space-y-3">
+                    {paymentMethod === "credit_card" && (
+                      <p className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
+                        Escolha no formulário do cartão em quantas parcelas deseja pagar. O máximo permitido para este pedido é <strong>{order?.maxInstallments ?? cfg.maxInstallments}x</strong>.
+                      </p>
+                    )}
+                    <PaymentBrick method={paymentMethod} publicKey={cfg.publicKey} amount={order?.total ?? total} email={customer.email} maxInstallments={order?.maxInstallments ?? cfg.maxInstallments} onSubmit={pay} />
+                  </div>
                 ) : (
                   <p role="alert" className="rounded-xl border border-amber-400/50 bg-amber-400/10 p-3 text-sm font-semibold text-amber-800 dark:text-amber-300">Pagamento indisponível: chave pública do Mercado Pago não configurada.</p>
                 )}

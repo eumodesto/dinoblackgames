@@ -384,8 +384,11 @@ function buildMpBody(order: OrderRow, items: { name: string; qty: number; unitPr
     const token = str(form.token, 120);
     if (!token) throw new CheckoutError("Não foi possível ler os dados do cartão. Confira e tente de novo.");
     body.token = token;
-    // Débito é sempre à vista; no crédito vale o teto definido no admin.
-    body.installments = isDebit ? 1 : Math.min(settings.maxInstallments, Math.max(1, Number(form.installments) || 1));
+    // Débito é sempre à vista; no crédito vale o teto definido no admin e do pedido.
+    // O Brick envia a parcela escolhida pelo cliente, mas o servidor continua sendo a autoridade.
+    const requestedInstallments = Number(form.installments);
+    const normalizedInstallments = Number.isFinite(requestedInstallments) ? Math.trunc(requestedInstallments) : 1;
+    body.installments = isDebit ? 1 : Math.min(settings.maxInstallments, Math.max(1, normalizedInstallments));
     if (form.issuer_id) body.issuer_id = Number(form.issuer_id);
     // Opcional no painel: só aprovado ou recusado (sem "em análise"). Desligado por padrão, como era antes.
     if (settings.binaryMode) body.binary_mode = true;

@@ -42,11 +42,11 @@ export function InstagramBanner() {
           href="https://www.instagram.com/dinoblackgames/"
           target="_blank"
           rel="noreferrer"
-          className="group order-2 inline-flex min-h-16 items-center justify-center gap-3 rounded-2xl bg-[#ffd659] px-7 py-4 text-center text-base font-black text-black shadow-[0_10px_30px_rgba(255,214,89,0.18)] transition duration-300 hover:-translate-y-1 hover:bg-[#ffe27d] hover:shadow-[0_16px_36px_rgba(255,214,89,0.3)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ffd659] lg:order-3"
+          className="group order-2 inline-flex min-h-16 items-center justify-center gap-3 border-2 border-black bg-[#ffd659] px-7 py-4 text-center font-mono text-base font-black uppercase tracking-tight text-black shadow-[4px_4px_0_#da2230] transition duration-150 hover:bg-[#ffe27d] hover:shadow-[6px_6px_0_#da2230] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ffd659] lg:order-3"
         >
           <InstagramIcon className="h-7 w-7" />
           <span>Seguir agora!</span>
-          <span aria-hidden className="transition-transform duration-300 group-hover:translate-x-1">→</span>
+          <span aria-hidden className="font-black transition-transform duration-150 group-hover:translate-x-1">&gt;_</span>
         </a>
       </div>
     </section>

@@ -1,80 +1,86 @@
 import Image from "next/image";
 import Link from "next/link";
+import { Heart } from "lucide-react";
 import { formatBRL, installmentValue } from "@/lib/types";
 import type { ShopItem } from "@/lib/shop";
 
+/** Cartão de catálogo limpo: informação comercial visível sem depender de hover. */
 export function ShopProductCard({ product, priority = false }: { product: ShopItem; priority?: boolean }) {
   const isUnique = product.condition === "seminovo" || product.condition === "raridade";
+  const installments = product.maxInstallments ?? 0;
+  const installment = product.installmentAmount ?? (installments >= 2 ? installmentValue(product.price, installments) : null);
+  const freeInstallments = product.freeInstallments ?? 0;
+  const featuredInstallments = freeInstallments >= 2 ? freeInstallments : installments;
+  const featuredInstallment = freeInstallments >= 2
+    ? product.freeAmount ?? installment ?? installmentValue(product.price, freeInstallments)
+    : installment;
 
   return (
     <Link
       href={`/produto/${product.slug}`}
-      className="group relative flex aspect-[3/4.35] flex-col justify-between overflow-hidden rounded-[22px] border border-zinc-800/80 bg-zinc-950 p-2.5 shadow-[0_8px_30px_rgb(0,0,0,0.14)] sm:aspect-[3/4] transition-all duration-300 hover:-translate-y-1.5 hover:border-dino-red/80 hover:shadow-[0_24px_50px_rgba(218,34,48,0.22)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dino-red sm:rounded-[28px] sm:p-4"
+      className="flex h-full min-w-0 flex-col overflow-hidden rounded-[6px] border border-dino-silver bg-white p-2.5 text-dino-graphite shadow-[0_2px_10px_rgba(42,47,53,0.1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dino-red sm:p-3"
     >
-      <div className="absolute inset-0 z-0">
+      <div className="relative aspect-[1.08] w-full rounded-[3px] bg-white">
         {product.image && (
           <Image
             src={product.image}
-            alt=""
+            alt={product.name}
             fill
             priority={priority}
             sizes="(min-width: 1280px) 22vw, (min-width: 768px) 30vw, 50vw"
-            className="object-cover opacity-75 transition duration-700 group-hover:scale-110 group-hover:opacity-90"
+            className="object-contain p-2"
           />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-black/25 transition-colors duration-500 group-hover:via-black/50" />
-      </div>
-
-      <div className="pointer-events-none relative z-10 flex items-start justify-between gap-2">
-        <span
-          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wide sm:text-[11px] ${
-            isUnique ? "bg-amber-400 text-zinc-950" : "bg-black/60 text-white backdrop-blur"
-          }`}
-        >
-          <span aria-hidden>{isUnique ? "◆" : "●"}</span>
-          {isUnique ? "Seminovo" : "Novo"}
-        </span>
-        {product.discount != null && product.discount > 0 && (
-          <span className="rounded-full bg-gradient-to-r from-rose-600 to-red-600 px-2.5 py-1 text-[10px] font-black text-white shadow-md sm:text-[11px]">
-            −{product.discount}%
+        <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2">
+          {product.discount != null && product.discount > 0 ? (
+            <span className="rounded-full bg-dino-red px-2.5 py-1 text-[10px] font-black uppercase leading-none text-white sm:text-[11px]">
+              {product.discount}% desconto
+            </span>
+          ) : <span />}
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-dino-silver/70 text-dino-graphite" aria-hidden="true">
+            <Heart className="h-4 w-4" strokeWidth={2.5} />
           </span>
-        )}
+        </div>
       </div>
 
-      <div className="pointer-events-none relative z-10 mt-auto flex flex-col text-left">
-        {product.category && <p className="text-[10px] font-bold uppercase tracking-wider text-white/70">{product.category}</p>}
-        <h3 className="mt-1 line-clamp-2 text-sm font-bold leading-snug text-white drop-shadow-md transition-colors group-hover:text-dino-red sm:text-base">
+      <div className="flex flex-1 flex-col px-0.5 pt-3">
+        <div className="flex min-h-6 items-center gap-1.5">
+          <span className={`rounded-[3px] px-2 py-1 text-[10px] font-black uppercase leading-none ${isUnique ? "bg-dino-cyan text-dino-black" : "bg-dino-graphite text-white"}`}>
+            {isUnique ? "Seminovo" : "Novo"}
+          </span>
+          {product.stockLeft != null && (
+            <span className="text-[10px] font-bold text-dino-red">{product.stockLeft} restante{product.stockLeft === 1 ? "" : "s"}</span>
+          )}
+        </div>
+
+        <h3 className="mt-3 line-clamp-2 min-h-[2.75rem] text-sm font-extrabold leading-snug text-dino-black sm:text-[15px]">
           {product.name}
         </h3>
 
-        <div className="mt-2 flex flex-wrap items-baseline gap-x-2">
-          <span className="font-mono text-base font-black tracking-tight text-white sm:text-xl">
-            {formatBRL(product.price)}
-          </span>
+        <div className="mt-3">
           {product.compareAt != null && (
-            <span className="font-mono text-[11px] text-zinc-400 line-through">{formatBRL(product.compareAt)}</span>
+            <p className="font-mono text-[11px] text-dino-graphite/60 line-through">{formatBRL(product.compareAt)}</p>
+          )}
+          <div className="flex items-baseline gap-1.5 leading-none">
+            <span className="font-mono text-xl font-black tracking-tight text-dino-green sm:text-[22px]">{formatBRL(product.price)}</span>
+            <span className="text-[10px] font-semibold text-dino-red">no Pix</span>
+          </div>
+          {product.cashPrice != null && product.cashPrice < product.price && (
+            <p className="mt-1 text-[11px] font-bold text-dino-green">{formatBRL(product.cashPrice)} <span className="text-dino-red">no Pix</span></p>
+          )}
+          {featuredInstallments >= 2 && featuredInstallment != null && (
+            <p className="mt-1 text-[11px] leading-tight text-dino-graphite/80">
+              {freeInstallments >= 2 ? "até" : "ou"} <strong className="text-dino-green">{featuredInstallments}x de {formatBRL(featuredInstallment)}</strong>{" "}
+              <span className="font-bold text-dino-red">
+                {freeInstallments >= 2 || product.interestFree ? "sem juros" : "com juros"}
+              </span>
+            </p>
           )}
         </div>
-        {product.cashPrice != null && (
-          <p className="mt-0.5 text-[11px] font-bold leading-tight text-emerald-300">
-            {formatBRL(product.cashPrice)} no Pix
-          </p>
-        )}
-        {product.maxInstallments >= 2 && (
-          <p className="mt-0.5 text-[11px] leading-tight text-white/75">
-            <span className="max-sm:hidden">ou </span>
-            {product.maxInstallments}x de {formatBRL(product.installmentAmount ?? installmentValue(product.price, product.maxInstallments))} {product.interestFree ? "sem juros" : "com juros"}
-          </p>
-        )}
-        {!product.interestFree && product.freeInstallments >= 2 && (
-          <p className="mt-0.5 text-[11px] font-semibold leading-tight text-emerald-300">até {product.freeInstallments}x sem juros</p>
-        )}
 
-        <div className="mt-2 hidden items-center justify-end sm:flex">
-          <span className="text-xs font-black text-white transition-transform duration-300 group-hover:translate-x-0.5">
-            Ver produto →
-          </span>
-        </div>
+        <span className="mt-3 inline-flex min-h-9 items-center justify-center rounded-[3px] bg-dino-red px-3 text-sm font-black text-white">
+          Comprar
+        </span>
       </div>
     </Link>
   );

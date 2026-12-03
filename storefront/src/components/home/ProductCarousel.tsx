@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useRef } from "react";
+import { Heart } from "lucide-react";
 import { ChevronButton } from "@/components/ui/ChevronButton";
 import { formatBRL, installmentValue, type ProductCard } from "@/lib/types";
 
@@ -19,22 +20,24 @@ type ProductCarouselProps = {
 /** Pix e parcelas cadastrados no produto, em uma linha cada (só o que existir). */
 function PaymentLines({ product }: { product: ProductCard }) {
   const installments = product.maxInstallments ?? 0;
-  if (!product.cashPrice && installments < 2) return null;
+  const freeInstallments = product.freeInstallments ?? 0;
+  const featuredInstallments = freeInstallments >= 2 ? freeInstallments : installments;
+  const featuredAmount = freeInstallments >= 2
+    ? product.freeAmount ?? product.installmentAmount ?? installmentValue(product.price, freeInstallments)
+    : product.installmentAmount ?? (installments >= 2 ? installmentValue(product.price, installments) : null);
+  if (!product.cashPrice && featuredInstallments < 2) return null;
   return (
     <div className="-mt-1 space-y-0.5 text-[11px] leading-tight">
       {product.cashPrice != null && product.cashPrice > 0 && (
-        <p className="truncate font-bold text-emerald-400">
-          <span className="font-mono">{formatBRL(product.cashPrice)}</span> no Pix
+        <p className="truncate font-bold text-dino-green">
+          <span className="font-mono">{formatBRL(product.cashPrice)}</span> <span className="text-dino-red">no Pix</span>
         </p>
       )}
-      {installments >= 2 && (
-        <p className="truncate text-zinc-400">
-          ou {installments}x de <span className="font-mono text-zinc-200">{formatBRL(product.installmentAmount ?? installmentValue(product.price, installments))}</span>
-          {product.interestFree === false ? <span className="text-amber-300"> c/ juros</span> : <span className="text-emerald-400/90"> s/ juros</span>}
+      {featuredInstallments >= 2 && featuredAmount != null && (
+        <p className="truncate text-dino-graphite/80">
+          {freeInstallments >= 2 ? "até" : "ou"} {featuredInstallments}x de <span className="font-mono font-bold text-dino-green">{formatBRL(featuredAmount)}</span>
+          <span className="font-bold text-dino-red">{freeInstallments >= 2 || product.interestFree ? " s/ juros" : " c/ juros"}</span>
         </p>
-      )}
-      {product.interestFree === false && (product.freeInstallments ?? 0) >= 2 && (
-        <p className="truncate font-semibold text-emerald-400/90">até {product.freeInstallments}x sem juros</p>
       )}
     </div>
   );
@@ -45,49 +48,51 @@ function SplitCard({ product }: { product: ProductCard }) {
   return (
     <a
       href={`/produto/${product.slug}`}
-      className="group relative flex w-[200px] shrink-0 snap-start flex-col overflow-hidden rounded-[24px] border border-gray-200 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all duration-300 hover:z-10 hover:-translate-y-1.5 hover:border-dino-red/70 hover:shadow-[0_20px_40px_rgba(218,34,48,0.18)] sm:w-[230px] md:w-[245px] dark:border-zinc-800 dark:bg-zinc-950"
+      className="flex w-[200px] shrink-0 snap-start flex-col overflow-hidden rounded-[6px] border border-dino-silver bg-white p-2.5 text-dino-graphite shadow-[0_2px_10px_rgba(42,47,53,0.1)] sm:w-[230px] sm:p-3 md:w-[245px]"
     >
-      <div className="relative aspect-square w-full bg-white">
+      <div className="relative aspect-[1.08] w-full bg-white">
         {product.image && (
           <Image
             src={product.image}
             alt={product.name}
             fill
             sizes="(min-width: 768px) 245px, (min-width: 640px) 230px, 200px"
-            className="object-contain p-3 transition duration-500 group-hover:scale-105"
+            className="object-contain p-2"
           />
         )}
         <div className="pointer-events-none absolute left-3 right-3 top-3 flex items-start justify-between gap-2">
           {product.badge ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-dino-red to-rose-600 px-2.5 py-0.5 text-[10px] font-black text-white shadow-md shadow-dino-red/30">
-              ★ {product.badge}
+            <span className="inline-flex items-center gap-1 rounded-[3px] bg-dino-graphite px-2 py-1 text-[10px] font-black uppercase leading-none text-white">
+              {product.badge}
             </span>
           ) : <span />}
           {product.discount != null && product.discount > 0 && (
-            <span className="rounded-full bg-gradient-to-r from-rose-600 to-red-600 px-2 py-0.5 text-[10px] font-black text-white shadow-md">
-              −{product.discount}%
+            <span className="rounded-full bg-dino-red px-2.5 py-1 text-[10px] font-black uppercase leading-none text-white">
+              {product.discount}% desconto
             </span>
           )}
+          <span className="absolute right-0 top-0 grid h-9 w-9 place-items-center rounded-full bg-dino-silver/70 text-dino-graphite" aria-hidden="true">
+            <Heart className="h-4 w-4" strokeWidth={2.5} />
+          </span>
         </div>
       </div>
 
-      {/* Faixa sombreada: o escuro fica só aqui, a foto continua inteira e clara. */}
-      <div className="relative flex flex-1 flex-col gap-2 bg-gradient-to-b from-zinc-900 to-zinc-950 px-3.5 pb-3.5 pt-3 shadow-[0_-10px_24px_-12px_rgba(0,0,0,0.45)]">
-        <h3 className="line-clamp-2 min-h-[2.5em] text-[13px] font-bold leading-[1.25] text-white transition-colors group-hover:text-rose-300">
+      <div className="relative flex flex-1 flex-col gap-2 px-0.5 pb-0.5 pt-3">
+        <h3 className="line-clamp-2 min-h-[2.5em] text-[13px] font-extrabold leading-[1.25] text-dino-black">
           {product.name}
         </h3>
         <div className="mt-auto flex items-end justify-between gap-2">
           <div className="min-w-0 leading-none">
             {product.compareAt != null && (
-              <span className="mb-0.5 block font-mono text-[11px] text-zinc-500 line-through">{formatBRL(product.compareAt)}</span>
+              <span className="mb-0.5 block font-mono text-[11px] text-dino-graphite/60 line-through">{formatBRL(product.compareAt)}</span>
             )}
-            <span className={`font-mono text-base font-black tracking-tight ${product.compareAt != null ? "text-rose-300" : "text-white"}`}>{formatBRL(product.price)}</span>
+            <span className="font-mono text-base font-black tracking-tight text-dino-green">{formatBRL(product.price)}</span>
           </div>
-          <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-sm font-black text-zinc-950 transition-all duration-300 group-hover:bg-dino-red group-hover:text-white">
-            →
-          </span>
         </div>
         <PaymentLines product={product} />
+        <span className="mt-1 inline-flex min-h-9 items-center justify-center rounded-[3px] bg-dino-red px-3 text-sm font-black text-white">
+          Comprar
+        </span>
       </div>
     </a>
   );

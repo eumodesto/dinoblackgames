@@ -86,11 +86,15 @@ export function PaymentBrick({
           initialization: { amount, ...(email ? { payer: { email } } : {}) },
           customization: {
             // "all" libera todas as bandeiras que a conta do Mercado Pago aceita.
-            paymentMethods:
-              method === "pix" ? { bankTransfer: ["pix"] }
-              : method === "credit_card" ? { creditCard: "all", maxInstallments }
-              : method === "debit_card" ? { debitCard: "all" }
-              : { creditCard: "all", debitCard: "all", bankTransfer: ["pix"], maxInstallments },
+            // min/maxInstallments ficam no próprio objeto paymentMethods (e não dentro de creditCard).
+            // É isso que faz o seletor de parcelas do Brick respeitar a configuração do admin.
+            paymentMethods: {
+              ...(method === "pix" ? { bankTransfer: ["pix"] } : {}),
+              ...(method === "credit_card" ? { creditCard: "all" } : {}),
+              ...(method === "debit_card" ? { debitCard: "all" } : {}),
+              ...(!method ? { creditCard: "all", debitCard: "all", bankTransfer: ["pix"] } : {}),
+              ...(method !== "pix" && method !== "debit_card" ? { minInstallments: 1, maxInstallments } : {}),
+            },
             visual: { style: { theme: dark ? "dark" : "default" } },
           },
           callbacks: {
