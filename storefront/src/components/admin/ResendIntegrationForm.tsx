@@ -102,6 +102,15 @@ export default function ResendIntegrationForm() {
             {key.keySource === "env" && <>Usando a variável <code>RESEND_API_KEY</code> do servidor (<code className="text-zinc-300">{key.keyHint}</code>). Uma chave salva aqui passa a ter prioridade.</>}
             {!key.keySource && "Nenhuma chave configurada. Crie em resend.com → API Keys, com acesso de envio."}
           </p>
+          <div className="mt-3 rounded-lg border border-zinc-800 bg-zinc-900/70 p-3 text-xs leading-5 text-zinc-400">
+            <p className="font-semibold text-zinc-200">Como gerar a chave</p>
+            <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+              <li>Abra o painel do Resend em <a href="https://resend.com/api-keys" target="_blank" rel="noreferrer" className="font-bold text-zinc-200 underline underline-offset-2 hover:text-white">API Keys ↗</a>.</li>
+              <li>Clique em <strong className="text-zinc-300">Create API Key</strong>, dê um nome e mantenha a permissão de envio.</li>
+              <li>Copie a chave gerada, que começa com <code className="text-zinc-300">re_</code>, e cole no campo abaixo.</li>
+            </ol>
+            <p className="mt-2 text-amber-200/80">O Resend mostra a chave completa uma única vez. Não compartilhe nem a coloque no código-fonte.</p>
+          </div>
           {key.keyUnreadable && <p className="mt-2 text-xs text-amber-400">A chave salva não pôde ser lida (a chave de cifra do servidor mudou). Digite a chave de novo.</p>}
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <input type="password" value={newKey} onChange={(event) => setNewKey(event.target.value)} placeholder={key.keySource === "admin" ? "Colar nova chave para substituir" : "re_..."} autoComplete="off" spellCheck={false} className={`${input} mt-0 max-w-md flex-1 font-mono`} />
