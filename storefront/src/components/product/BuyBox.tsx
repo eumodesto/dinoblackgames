@@ -169,6 +169,11 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
   useEffect(() => {
     if (product.available === 0 && !soldOutSent.current) { soldOutSent.current = true; track("stock_out_view", { slug: product.slug }); }
   }, [product.available, product.slug]);
+
+  // No servidor usa o domínio configurado; no navegador, o endereço real (funciona em localhost e preview).
+  const productPath = `/produto/${encodeURIComponent(product.slug)}`;
+  const [productUrl, setProductUrl] = useState(`${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}${productPath}`);
+  useEffect(() => { setProductUrl(`${window.location.origin}${productPath}`); }, [productPath]);
   const [added, setAdded] = useState(false);
   // "Avise-me quando chegar": só quando o produto inteiro está esgotado (o aviso é por produto, não por opção).
   const productSoldOut = product.available === 0;
@@ -241,7 +246,8 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
   }
 
   const hasDiscount = Boolean(compareAt && discount);
-  const whatsapp = waLink(`Olá! Tenho uma dúvida sobre: ${product.name} (${product.sku})`);
+  // O link da página vai na mensagem para o atendente saber de qual produto se trata.
+  const whatsapp = waLink(`Olá! Tenho uma dúvida sobre: ${product.name} (${product.sku})\n${productUrl}`);
   const warrantyLabel = product.warrantyMonths >= 12
     ? `${product.warrantyMonths} meses`
     : `${product.warrantyMonths * 30} dias`;
