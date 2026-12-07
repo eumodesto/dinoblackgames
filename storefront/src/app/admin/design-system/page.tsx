@@ -85,6 +85,14 @@ export default function AdminDesignSystemPage() {
         </div>
       </Section>
 
+      <Section title="Abas de visão" lead="Componente ViewTabs (.gd-tabs): atalhos de uma lista, com ícone opcional e contador. Usado em Pedidos e Produtos.">
+        <nav className="gd-tabs" aria-label="Exemplo de abas">
+          <a href="#abas" aria-current="page"><Box aria-hidden="true" />Todos<span className="gd-tab-count">128</span></a>
+          <a href="#abas"><ShoppingBag aria-hidden="true" />Para enviar<span className="gd-tab-count">4</span></a>
+          <a href="#abas">Sem ícone<span className="gd-tab-count">0</span></a>
+        </nav>
+      </Section>
+
       <Section title="Cartões de métrica">
         <div className="gd-metric-grid">
           <article className="gd-metric" data-tone="featured">

@@ -1,4 +1,4 @@
-import { getOrders } from "@/lib/server/catalog";
+import { ORDER_TABS, getOrders, isOrderTab } from "@/lib/server/catalog";
 import { requireAdminSession } from "@/lib/server/api";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,9 @@ export async function GET(request: Request) {
   if (unauthorized) return unauthorized;
 
   const url = new URL(request.url);
+  const tab = url.searchParams.get("aba") ?? "";
   const orders = await getOrders({
+    ...(isOrderTab(tab) ? { statuses: ORDER_TABS[tab], withOpenRequests: tab === "trocas" } : {}),
     query: first(url.searchParams.get("q")),
     status: first(url.searchParams.get("status")),
     paymentStatus: first(url.searchParams.get("payment")),

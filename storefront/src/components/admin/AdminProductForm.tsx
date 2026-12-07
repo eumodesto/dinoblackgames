@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { CircleDollarSign, Eye, FileText, Image as ImageIcon, Layers, Save, Settings2, Sparkles, Truck, type LucideIcon } from "lucide-react";
 import { AdminSelect } from "./AdminSelect";
 import { MediaPicker } from "./MediaPicker";
 import { RichTextEditor } from "./RichTextEditor";
@@ -28,7 +29,7 @@ const TYPES = [
 
 const input = "mt-1 h-11 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-sm text-white outline-none focus:border-dino-red";
 const label = "text-xs font-bold uppercase tracking-wide text-zinc-400";
-const card = "grid gap-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-5";
+const hint = "mt-1 block text-[11px] leading-4 text-zinc-500";
 const ghost = "rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-bold text-zinc-300 transition hover:border-dino-red hover:text-white disabled:opacity-40";
 
 export function AdminProductForm({ productId }: { productId?: string }) {
@@ -58,6 +59,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
   const [specsText, setSpecsText] = useState("");
   const [faq, setFaq] = useState<{ q: string; a: string }[]>([]);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [panel, setPanel] = useState<PanelKey>("geral");
   // Galeria por cor (migration 22): opção que comanda as fotos ("" = automático/Cor, "-" = nenhuma) e a aba aberta.
   const [mediaOptions, setMediaOptions] = useState(false);
   const [imageOption, setImageOption] = useState("");
@@ -328,22 +330,89 @@ export function AdminProductForm({ productId }: { productId?: string }) {
   );
   const cell = "h-10 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 text-sm text-white outline-none focus:border-dino-red";
 
-  return <form onSubmit={submit} className="space-y-6">
-    <ProductPreview open={previewOpen} onOpenChange={setPreviewOpen} product={previewProduct} />
-    <div className={`${card} md:grid-cols-2`}>
-      <label className="block"><span className={label}>Nome comercial *</span><input required className={input} value={form.name ?? ""} placeholder="Ex.: PlayStation 5 Slim 1TB" onChange={(e) => { const name = e.target.value; setForm((current) => ({ ...current, name, slug: slugEdited ? (current.slug ?? "") : slugify(name) })); }} /></label>
-      <label className="block"><span className={label}>Slug do produto *</span><input required className={input} value={form.slug ?? ""} placeholder="gerado pelo nome" onChange={(e) => { const value = e.target.value; setSlugEdited(true); set("slug", value); }} /><span className="mt-1 block text-[11px] text-zinc-500">Usado no endereço /produto/slug. Ao trocar, o endereço antigo continua redirecionando.</span></label>
-      {field("sku", "ID DinoBlack (SKU)", { placeholder: "Gerado automaticamente: DB-JGO-00001", readOnly: Boolean(productId) })}
-      <label className="block"><span className={label}>Tipo de produto *</span><AdminSelect value={type} onValueChange={setType} options={TYPES.map(([value, title]) => ({ value, label: title }))} aria-label="Tipo de produto" /></label>
-      <label className="block"><span className={label}>Categoria *</span><AdminSelect value={form.categoryId ?? ""} onValueChange={(value) => set("categoryId", value)} required options={[{ value: "", label: "Selecione..." }, ...meta.categories.map((c) => ({ value: c.id, label: c.name }))]} aria-label="Categoria" /></label>
-      {field("brand", "Marca", { placeholder: "Sony, Nintendo, Microsoft..." })}
-      {field("platform", "Plataforma", { placeholder: "PlayStation 5, Xbox Series, Switch..." })}
-      {field("releaseYear", "Ano / geração", { placeholder: "2025" })}
-      {field("badge", "Selo (opcional)", { placeholder: "Ex.: Lançamento" })}
-    </div>
+  // Ícones e contadores das abas; a aba com campo inválido abre sozinha ao salvar (ver onInvalidCapture).
+  const optionCount = options.filter((o) => o.name.trim()).length;
+  const tabs: { key: PanelKey; label: string; icon: LucideIcon; count?: number }[] = [
+    { key: "geral", label: "Geral", icon: Settings2 },
+    { key: "imagens", label: "Imagens", icon: ImageIcon, count: media.length },
+    { key: "variacoes", label: "Variações", icon: Layers, count: optionCount },
+    { key: "preco", label: "Preço e estoque", icon: CircleDollarSign, count: hasCombos ? variants.length : undefined },
+    { key: "entrega", label: "Entrega", icon: Truck },
+    { key: "descricao", label: "Descrição", icon: FileText },
+    { key: "destaques", label: "Destaques", icon: Sparkles },
+  ];
+  const STATUS_TONE: Record<string, string> = { published: "teal", scheduled: "ochre", draft: "", archived: "coral" };
+  const STATUS_LABEL: Record<string, string> = { published: "Publicado", scheduled: "Agendado", draft: "Rascunho", archived: "Arquivado" };
 
-    <div className={card}>
-      <div><h2 className="font-bold text-white">Imagens</h2><p className="mt-1 text-xs text-zinc-500">A primeira é a capa e fica fixa; arraste as demais para definir a ordem (ou use “Capa” para trocar a capa). As imagens são reduzidas e convertidas para WebP automaticamente, com nome otimizado para buscas.</p></div>
+  return <form onSubmit={submit} className="space-y-4"
+    onInvalidCapture={(e) => {
+      // Campo obrigatório numa aba fechada: o navegador não consegue mostrá-lo. Abre a aba e mostra o aviso.
+      const target = e.target as HTMLInputElement;
+      const owner = target.closest<HTMLElement>("[data-panel]")?.dataset.panel as PanelKey | undefined;
+      if (owner && owner !== panel) { setPanel(owner); setTimeout(() => target.reportValidity?.(), 60); }
+    }}>
+    <ProductPreview open={previewOpen} onOpenChange={setPreviewOpen} product={previewProduct} />
+
+    <div className="pf-toolbar">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <strong className="truncate text-sm text-white">{form.name?.trim() || (productId ? "Produto sem nome" : "Novo produto")}</strong>
+        <span className="gd-status" data-state={STATUS_TONE[form.status] || undefined}><i aria-hidden="true" />{STATUS_LABEL[form.status] ?? form.status}</span>
+        {form.visibility === "hidden" && <span className="gd-status"><i aria-hidden="true" />Oculto</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="gd-secondary" onClick={() => setPreviewOpen(true)} aria-haspopup="dialog"><Eye aria-hidden="true" />Pré-visualizar</button>
+        <button type="button" className="gd-secondary" onClick={() => router.back()}>Cancelar</button>
+        <button type="submit" className="gd-primary" disabled={saving || uploading}><Save aria-hidden="true" />{saving ? "Salvando..." : productId ? "Salvar alterações" : "Criar produto"}</button>
+      </div>
+      <nav className="gd-tabs pf-tabs" role="tablist" aria-label="Seções do produto">
+        {tabs.map(({ key, label: text, icon: Icon, count }) => (
+          <button key={key} type="button" role="tab" id={`pf-tab-${key}`} aria-controls={`pf-panel-${key}`} aria-selected={panel === key} onClick={() => setPanel(key)}>
+            <Icon aria-hidden="true" />{text}{count ? <span className="gd-tab-count">{count}</span> : null}
+          </button>
+        ))}
+      </nav>
+    </div>
+    {message && <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">{message}</p>}
+
+    <TabPanel id="geral" current={panel}>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+        <div className="grid gap-4">
+          <Section title="Identificação" help="Nome, endereço e onde o produto aparece no catálogo.">
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="block md:col-span-2"><span className={label}>Nome comercial *</span><input required className={input} value={form.name ?? ""} placeholder="Ex.: PlayStation 5 Slim 1TB" onChange={(e) => { const name = e.target.value; setForm((current) => ({ ...current, name, slug: slugEdited ? (current.slug ?? "") : slugify(name) })); }} /></label>
+              <label className="block"><span className={label}>Slug do produto *</span><input required className={input} value={form.slug ?? ""} placeholder="gerado pelo nome" onChange={(e) => { const value = e.target.value; setSlugEdited(true); set("slug", value); }} /><span className={hint}>Endereço /produto/slug. Ao trocar, o antigo continua redirecionando.</span></label>
+              {field("sku", "ID DinoBlack (SKU)", { placeholder: "Gerado automaticamente: DB-JGO-00001", readOnly: Boolean(productId) })}
+              <label className="block"><span className={label}>Tipo de produto *</span><AdminSelect value={type} onValueChange={setType} options={TYPES.map(([value, title]) => ({ value, label: title }))} aria-label="Tipo de produto" /></label>
+              <label className="block"><span className={label}>Categoria *</span><AdminSelect value={form.categoryId ?? ""} onValueChange={(value) => set("categoryId", value)} required options={[{ value: "", label: "Selecione..." }, ...meta.categories.map((c) => ({ value: c.id, label: c.name }))]} aria-label="Categoria" /></label>
+            </div>
+          </Section>
+          <Section title="Ficha" help="Dados usados nos filtros e na busca da loja.">
+            <div className="grid gap-4 md:grid-cols-3">
+              {field("brand", "Marca", { placeholder: "Sony, Nintendo, Microsoft..." })}
+              {field("platform", "Plataforma", { placeholder: "PlayStation 5, Xbox Series..." })}
+              {field("releaseYear", "Ano / geração", { placeholder: "2025" })}
+            </div>
+          </Section>
+        </div>
+        <div className="grid gap-4">
+          <Section title="Publicação" help="Como e se o produto aparece na loja.">
+            <label className="block"><span className={label}>Status</span><AdminSelect value={form.status} onValueChange={(value) => set("status", value)} options={[{ value: "draft", label: "Rascunho" }, { value: "published", label: "Publicado" }, { value: "scheduled", label: "Agendado" }, { value: "archived", label: "Arquivado" }]} aria-label="Status" /></label>
+            <label className="block"><span className={label}>Visibilidade na loja</span><AdminSelect value={form.visibility} onValueChange={(value) => set("visibility", value)} options={[{ value: "visible", label: "Visível nas listas e na busca" }, { value: "hidden", label: "Oculto (só pelo link direto)" }]} aria-label="Visibilidade" /></label>
+            <label className="block"><span className={label}>Condição</span><AdminSelect value={form.condition} onValueChange={(value) => set("condition", value)} options={[{ value: "novo", label: "Novo" }, { value: "seminovo", label: "Seminovo" }, { value: "raridade", label: "Raridade" }, { value: "pre_venda", label: "Pré-venda" }]} aria-label="Condição" /></label>
+            {field("badge", "Selo (opcional)", { placeholder: "Ex.: Lançamento" })}
+          </Section>
+          <Section title="Garantia">
+            <div className="grid grid-cols-[110px_1fr] gap-3">
+              {field("warrantyMonths", "Meses", { type: "number" })}
+              {field("warrantyText", "Texto da garantia", { placeholder: "Garantia de 12 meses DinoBlack." })}
+            </div>
+          </Section>
+        </div>
+      </div>
+    </TabPanel>
+
+    <TabPanel id="imagens" current={panel}>
+      <Section title="Imagens" help="A primeira é a capa. Arraste para ordenar; as imagens viram WebP otimizado automaticamente.">
       {mediaOptions && photoAxis.choices.length > 0 && (
         <div className="grid gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -432,23 +501,19 @@ export function AdminProductForm({ productId }: { productId?: string }) {
         onClose={() => setPicking(false)}
         onPick={(items) => setMedia((current) => [...current, ...tagNew(items.filter((it) => !current.some((m) => m.url === it.url)).map((it) => ({ url: it.url, alt: it.alt || form.name || "", width: it.width, height: it.height })))])}
       />
-    </div>
+      </Section>
+    </TabPanel>
 
-    <div className={`${card} md:grid-cols-3`}>
-      <label className="block"><span className={label}>Condição</span><AdminSelect value={form.condition} onValueChange={(value) => set("condition", value)} options={[{ value: "novo", label: "Novo" }, { value: "seminovo", label: "Seminovo" }, { value: "raridade", label: "Raridade" }, { value: "pre_venda", label: "Pré-venda" }]} aria-label="Condição" /></label>
-      <label className="block"><span className={label}>Status</span><AdminSelect value={form.status} onValueChange={(value) => set("status", value)} options={[{ value: "draft", label: "Rascunho" }, { value: "published", label: "Publicado" }, { value: "scheduled", label: "Agendado" }, { value: "archived", label: "Arquivado" }]} aria-label="Status" /></label>
-      <label className="block"><span className={label}>Visibilidade na loja</span><AdminSelect value={form.visibility} onValueChange={(value) => set("visibility", value)} options={[{ value: "visible", label: "Visível nas listas e na busca" }, { value: "hidden", label: "Oculto (só pelo link direto)" }]} aria-label="Visibilidade" /></label>
-      {field("warrantyMonths", "Garantia (meses)", { type: "number" })}
-      {field("warrantyText", "Texto da garantia")}
-      <label className="block"><span className={label}>Local do estoque</span><AdminSelect value={form.locationId ?? ""} onValueChange={(value) => set("locationId", value)} options={[{ value: "", label: "Padrão da loja" }, ...meta.locations.map((l) => ({ value: l.id, label: l.name }))]} aria-label="Local do estoque" /></label>
-    </div>
-
-    <div className={card}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h2 className="font-bold text-white">Preço e estoque</h2><p className="mt-1 text-xs text-zinc-500">O preço é o valor cobrado no checkout; o preço original aparece riscado quando é maior. O estoque é a quantidade exata disponível.</p></div>
-        {!hasOptions && <button type="button" className={ghost} onClick={addOption}>+ Este produto tem variações</button>}
-      </div>
-
+    <TabPanel id="variacoes" current={panel}>
+      <Section title="Variações" help="Opções que o cliente escolhe (cor, armazenamento, edição...). Cada combinação vira uma linha em Preço e estoque."
+        aside={hasOptions ? <button type="button" className={ghost} onClick={addOption}>+ Outra opção</button> : undefined}>
+        {hasOptions ? null : (
+          <div className="grid justify-items-center gap-3 rounded-xl border border-dashed border-zinc-700 px-4 py-10 text-center">
+            <Layers aria-hidden="true" className="h-7 w-7 text-zinc-500" />
+            <p className="text-sm text-zinc-400">Este produto tem um preço e um estoque só.</p>
+            <button type="button" className="gd-secondary" onClick={addOption}>+ Este produto tem variações</button>
+          </div>
+        )}
       {options.length > 0 && <div ref={optionListRef} className="grid gap-3">{options.map((option, index) => (
         <div key={option.uid ?? index} data-oidx={index} className={`rounded-xl transition ${optionDrag === index ? "opacity-80 ring-2 ring-dino-red" : ""}`}>
         <VariantOptionEditor
@@ -464,8 +529,12 @@ export function AdminProductForm({ productId }: { productId?: string }) {
         />
         </div>
       ))}</div>}
-      {hasOptions && <button type="button" className={`${ghost} justify-self-start`} onClick={addOption}>+ Outra opção</button>}
+      </Section>
+    </TabPanel>
 
+    <TabPanel id="preco" current={panel}>
+      <Section title="Preço e estoque" help="Preço cobrado no checkout; o preço original aparece riscado quando é maior. Estoque é a quantidade exata disponível."
+        aside={<div className="w-full max-w-[240px]"><AdminSelect value={form.locationId ?? ""} onValueChange={(value) => set("locationId", value)} options={[{ value: "", label: "Estoque: padrão da loja" }, ...meta.locations.map((l) => ({ value: l.id, label: `Estoque: ${l.name}` }))]} aria-label="Local do estoque" /></div>}>
       <VariantMatrix
         variants={variants}
         options={options}
@@ -481,21 +550,37 @@ export function AdminProductForm({ productId }: { productId?: string }) {
       {extras
         ? <p className="text-xs text-zinc-500">Preço no Pix: valor cobrado quando o cliente escolhe Pix no checkout (cartão e débito pagam o preço normal). Vazio = sem preço especial. A foto da variação vem da Galeria e aparece como imagem principal quando o cliente escolhe essa variação.</p>
         : <p className="text-xs text-zinc-500">Preço no Pix e foto por variação ficam disponíveis assim que a atualização 20261125000018 do banco for aplicada.</p>}
-    </div>
+      </Section>
+    </TabPanel>
 
-    <div className={`${card} md:grid-cols-4`}><div className="md:col-span-4"><h2 className="font-bold text-white">Dimensões para entrega</h2><p className="mt-1 text-xs text-zinc-500">Embalagem pronta para envio, usada na cotação do Melhor Envio. Peso em gramas; medidas em milímetros (a cotação converte para kg e cm). Sem medidas, o frete usa um pacote padrão de 800 g e 30 × 12 × 40 cm.</p></div>
+    <TabPanel id="entrega" current={panel}>
+      <Section title="Dimensões para entrega" help="Embalagem pronta para envio, usada na cotação de frete. Sem medidas, vale o pacote padrão de 800 g e 30 × 12 × 40 cm.">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {field("weightGrams", "Peso (g)", { type: "number", placeholder: "Ex.: 4500" })}{field("heightMm", "Altura (mm)", { type: "number", placeholder: "Ex.: 150" })}{field("widthMm", "Largura (mm)", { type: "number", placeholder: "Ex.: 400" })}{field("lengthMm", "Comprimento (mm)", { type: "number", placeholder: "Ex.: 300" })}
       {hasCombos && variants.length > 1 && <VariantDimensions variants={variants} defaults={form} onPatch={patchVariant} />}
-    </div>
+        </div>
+      </Section>
+    </TabPanel>
 
-    <div className={`${card} md:grid-cols-2`}>
-      <div className="md:col-span-2"><h2 className="font-bold text-white">Conteúdo</h2></div>
+    <TabPanel id="descricao" current={panel}>
+      <div className="grid gap-4">
+        <Section title="Apresentação" help="Resumo exibido perto do preço e vídeo da página.">
+          <div className="grid gap-4 md:grid-cols-2">
       {field("tagline", "Resumo curto")}
       <label className="block"><span className={label}>Vídeo (YouTube ou Vimeo)</span><input className={input} value={form.videoUrl ?? ""} placeholder="https://www.youtube.com/watch?v=..." onChange={(e) => set("videoUrl", e.target.value)} />
         {form.videoUrl && <span className={`mt-1 block text-xs ${video ? "text-emerald-400" : "text-amber-400"}`}>{video ? `Vídeo reconhecido (${video.provider === "youtube" ? "YouTube" : "Vimeo"}). A loja abre numa janela de reprodução.` : "Link não reconhecido."}</span>}</label>
+          </div>
+        </Section>
+        <Section title="Descrição">
       <RichTextEditor value={form.description ?? ""} onChange={(value) => set("description", value)} />
+        </Section>
+        <Section title="Ficha técnica" help="Caixa e especificações; sem conteúdo, a seção não aparece na loja.">
+          <div className="grid gap-4 md:grid-cols-2">
       <label className="block"><span className={label}>O que vem na caixa</span><textarea className={`${input} h-36 py-3`} value={inBoxText} placeholder={"Um item por linha\nConsole PlayStation 5\nControle DualSense\nCabo HDMI"} onChange={(e) => setInBoxText(e.target.value)} /><span className="mt-1 block text-xs text-zinc-500">Sem itens, a seção não aparece na loja.</span></label>
       <label className="block"><span className={label}>Especificações</span><textarea className={`${input} h-36 py-3 font-mono text-xs`} value={specsText} placeholder={"# Geral\nProcessador: AMD Zen 2\nArmazenamento: 825 GB SSD\n\n# Vídeo\nResolução: até 8K"} onChange={(e) => setSpecsText(e.target.value)} /><span className="mt-1 block text-xs text-zinc-500">&quot;Rótulo: valor&quot; por linha; &quot;# Nome&quot; abre um novo grupo.</span></label>
+          </div>
+        </Section>
+        <Section title="Perguntas e tags">
       <div className="md:col-span-2"><div className="flex items-center justify-between"><span className={label}>Perguntas frequentes</span><button type="button" className={ghost} onClick={() => setFaq((c) => [...c, { q: "", a: "" }])}>+ Pergunta</button></div>
         {faq.map((item, i) => <div key={i} className="mt-2 grid gap-2 rounded-xl border border-zinc-800 bg-zinc-950 p-3 md:grid-cols-[1fr_1.4fr_auto]">
           <input aria-label={`Pergunta ${i + 1}`} className={cell} value={item.q} placeholder="Pergunta" onChange={(e) => setFaq((c) => c.map((f, j) => (j === i ? { ...f, q: e.target.value } : f)))} />
@@ -512,12 +597,34 @@ export function AdminProductForm({ productId }: { productId?: string }) {
         </div>
         <span className="mt-1 block text-xs text-zinc-500">As tags são limpas ao salvar: sem duplicadas, sem acento/caixa diferente e sem termos genéricos (jogo, usado, nome da plataforma).</span>
       </div>
-    </div>
+        </Section>
+      </div>
+    </TabPanel>
 
-    <ProductHighlightsSection value={highlights} onChange={setHighlights} usage={usage} published={form.status === "published"} />
-    {message && <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">{message}</p>}
-    <div className="flex gap-3"><button disabled={saving || uploading} className="rounded-xl bg-dino-red px-6 py-3 font-bold text-white disabled:opacity-50">{saving ? "Salvando..." : productId ? "Salvar alterações" : "Criar produto"}</button><button type="button" onClick={() => router.back()} className="rounded-xl border border-zinc-700 px-6 py-3 font-bold text-zinc-300">Cancelar</button></div>
+    <TabPanel id="destaques" current={panel}>
+      <ProductHighlightsSection value={highlights} onChange={setHighlights} usage={usage} published={form.status === "published"} />
+    </TabPanel>
   </form>;
+}
+
+type PanelKey = "geral" | "imagens" | "variacoes" | "preco" | "entrega" | "descricao" | "destaques";
+
+/** Painel de uma aba: fica montado (o formulário guarda tudo) e só some da tela quando outra aba está aberta. */
+function TabPanel({ id, current, children }: { id: PanelKey; current: PanelKey; children: React.ReactNode }) {
+  return <div role="tabpanel" id={`pf-panel-${id}`} aria-labelledby={`pf-tab-${id}`} data-panel={id} hidden={id !== current}>{children}</div>;
+}
+
+/** Bloco do formulário: título e ajuda no cabeçalho, conteúdo abaixo (hierarquia fixa em todas as abas). */
+function Section({ title, help, aside, children }: { title: string; help?: string; aside?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="pf-section">
+      <header className="pf-section-head">
+        <div className="min-w-0"><h2>{title}</h2>{help && <p>{help}</p>}</div>
+        {aside}
+      </header>
+      <div className="pf-section-body">{children}</div>
+    </section>
+  );
 }
 
 /** Parcelas sem juros: até N parcelas a loja assume os juros do cartão; acima, o cliente paga os juros do Mercado Pago. */

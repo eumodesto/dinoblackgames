@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { AdminSelect, type SelectOption } from "./AdminSelect";
+import { sameQuery, withTab } from "@/lib/admin-query";
 
 export type OrdersFilterValues = { q: string; status: string; payment: string; carrier: string; from: string; to: string; origem: string; limit: string };
 
@@ -42,14 +43,15 @@ export function OrdersFilters({ initial, statusOptions, paymentOptions, originOp
   // Chegou com filtro do painel na URL (ex.: link "Ver pedidos" do dashboard): mostra o painel aberto.
   const [open, setOpen] = useState(() => PANEL.some((k) => initial[k]));
 
-  const query = toQuery(values);
+  // A aba da lista (?aba=) não é um filtro daqui, mas segue na URL quando os filtros mudam.
+  const query = withTab(toQuery(values), current.get("aba"));
   const set = (key: keyof OrdersFilterValues) => (value: string) => setValues((old) => ({ ...old, [key]: value }));
 
   useEffect(() => {
     // O que já está na URL (sem a página) não precisa ser buscado de novo.
     const shown = new URLSearchParams(current.toString());
     shown.delete("page");
-    if (shown.toString() === query) return;
+    if (sameQuery(shown, query)) return;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       startTransition(() => router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false }));
@@ -58,7 +60,7 @@ export function OrdersFilters({ initial, statusOptions, paymentOptions, originOp
   }, [query, current, pathname, router]);
 
   const text = "h-11 rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-sm text-white outline-none focus:border-dino-red";
-  const exportQuery = toQuery({ ...values, limit: "" });
+  const exportQuery = withTab(toQuery({ ...values, limit: "" }), current.get("aba"));
 
   return (
     <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-3" role="search" aria-busy={pending}>

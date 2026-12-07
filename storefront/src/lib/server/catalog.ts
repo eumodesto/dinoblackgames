@@ -758,9 +758,45 @@ export type OrderFilters = {
   to?: string;
   /** "antigo" = importados do site antigo (WP-); "site" = feitos no site novo. */
   origin?: string;
+  /** Aba da lista: limita a estes status do sistema (somados ao filtro de status, se houver). */
+  statuses?: readonly string[];
+  /** Na aba de trocas: inclui pedidos com solicitação do cliente ainda aberta. */
+  withOpenRequests?: boolean;
   limit?: number;
   offset?: number;
 };
+
+/** Abas da lista de pedidos: cada uma junta status do sistema (os personalizados seguem o status em que se apoiam). */
+export const ORDER_TABS = {
+  pagamento: ["pending_payment", "payment_failed"],
+  enviar: ["paid", "preparing"],
+  enviados: ["shipped"],
+  entregues: ["delivered"],
+  trocas: ["exchange_requested", "returned", "refunded"],
+  cancelados: ["cancelled"],
+} as const;
+export type OrderTab = keyof typeof ORDER_TABS;
+export const isOrderTab = (v: string): v is OrderTab => Object.hasOwn(ORDER_TABS, v);
+
+/** Quantos pedidos cada aba tem (sem os filtros da busca). */
+export async function getOrderTabCounts(): Promise<Record<OrderTab | "todos", number>> {
+  const sql = await getSql();
+  const extended = await extendedStatusesSupported();
+  const rows = await sql.query<{ status: string; n: number; open_requests: number }>(
+    `select o.status::text as status, count(*)::int as n,
+            ${extended ? "count(*) filter (where exists (select 1 from order_requests r where r.order_id = o.id and r.status = 'open'))::int" : "0"} as open_requests
+       from orders o group by 1`,
+  );
+  const counts: Record<OrderTab | "todos", number> = { todos: 0, pagamento: 0, enviar: 0, enviados: 0, entregues: 0, trocas: 0, cancelados: 0 };
+  for (const r of rows) {
+    counts.todos += r.n;
+    const tab = (Object.keys(ORDER_TABS) as OrderTab[]).find((t) => (ORDER_TABS[t] as readonly string[]).includes(r.status));
+    if (tab) counts[tab] += r.n;
+    // Solicitação aberta em pedido que ainda não está num status de troca também aparece na aba de trocas.
+    if (tab !== "trocas") counts.trocas += r.open_requests;
+  }
+  return counts;
+}
 
 export async function getOrders(filters: OrderFilters = {}): Promise<OrderSummary[]> {
   const sql = await getSql();
@@ -775,6 +811,14 @@ export async function getOrders(filters: OrderFilters = {}): Promise<OrderSummar
   const customOk = await customStatusSupported();
   if (filters.status?.startsWith("c_")) { if (customOk) add("o.custom_status = ?", filters.status); }
   else if (filters.status) add("o.status = ?::order_status", filters.status);
+  if (filters.statuses?.length) {
+    // Comparação como texto: o banco antigo não conhece todos os valores do enum.
+    params.push(filters.statuses);
+    const inStatus = `o.status::text = any($${params.length}::text[])`;
+    where.push(filters.withOpenRequests && (await extendedStatusesSupported())
+      ? `(${inStatus} or exists (select 1 from order_requests rq where rq.order_id = o.id and rq.status = 'open'))`
+      : inStatus);
+  }
   if (filters.paymentStatus) {
     add("exists (select 1 from payments pf where pf.order_id = o.id and pf.status = ?::payment_status)", filters.paymentStatus);
   }
@@ -1072,7 +1116,31 @@ export type AdminProductFilters = {
   visibilidade?: string;
   precoMin?: string;
   precoMax?: string;
+  /** Aba da lista (soma-se aos filtros): ver PRODUCT_TABS. */
+  aba?: string;
 };
+
+/** Abas da lista de produtos: status do cadastro, mais a de estoque em alerta (esgotado ou abaixo do mínimo). */
+export const PRODUCT_TABS = ["publicados", "rascunhos", "agendados", "alerta", "arquivados"] as const;
+export type ProductTab = (typeof PRODUCT_TABS)[number];
+const PRODUCT_TAB_STATUS: Record<ProductTab, string> = { publicados: "published", rascunhos: "draft", agendados: "scheduled", arquivados: "archived", alerta: "" };
+export const isProductTab = (v: string): v is ProductTab => (PRODUCT_TABS as readonly string[]).includes(v);
+const ALERT_SQL = (id: string) => `exists (select 1 from v_inventory_alerts a join product_variants av on av.id = a.variant_id where av.product_id = ${id})`;
+
+/** Quantos produtos cada aba tem (sem os filtros da busca). */
+export async function getProductTabCounts(): Promise<Record<ProductTab | "todos", number>> {
+  const sql = await getSql();
+  const [r] = await sql.query<Record<ProductTab | "todos", number>>(
+    `select count(*)::int as todos,
+            count(*) filter (where status = 'published')::int as publicados,
+            count(*) filter (where status = 'draft')::int as rascunhos,
+            count(*) filter (where status = 'scheduled')::int as agendados,
+            count(*) filter (where status = 'archived')::int as arquivados,
+            count(*) filter (where status <> 'archived' and ${ALERT_SQL("p.id")})::int as alerta
+       from products p`,
+  );
+  return r;
+}
 
 const ONE_OF = (value: string | undefined, allowed: string[]) => (value && allowed.includes(value) ? value : "");
 const PRICE = (value: string | undefined) => { const n = Number(String(value ?? "").replace(",", ".")); return Number.isFinite(n) && n >= 0 && value !== "" ? String(n) : ""; };
@@ -1092,6 +1160,8 @@ export async function getAdminProducts(opts: AdminProductFilters = {}): Promise<
     PRICE(opts.precoMin),
     PRICE(opts.precoMax),
   ];
+  const tab = opts.aba && isProductTab(opts.aba) ? opts.aba : "";
+  params.push(tab ? PRODUCT_TAB_STATUS[tab] : "");
   const base = `with base as (
       select p.id, p.slug, p.sku, p.name, p.condition::text as condition, p.status::text as status, p.visibility, p.updated_at,
              c.name as cat_name, c.slug as cat_slug,
@@ -1110,6 +1180,8 @@ export async function getAdminProducts(opts: AdminProductFilters = {}): Promise<
         and ($6 = '' or visibility = $6)
         and price >= coalesce(nullif($7, '')::numeric, 0)
         and price <= coalesce(nullif($8, '')::numeric, 1000000000)
+        and ($9 = '' or status = $9)
+        ${tab === "alerta" ? `and status <> 'archived' and ${ALERT_SQL("base.id")}` : ""}
     )`;
   const rows = await sql.query<{
     total: number; id: string; slug: string; sku: string; name: string; condition: string; status: string;

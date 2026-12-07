@@ -1,4 +1,6 @@
-import { getOrders } from "@/lib/server/catalog";
+import { ORDER_TABS, getOrderTabCounts, getOrders, isOrderTab, type OrderTab } from "@/lib/server/catalog";
+import { Ban, CircleCheckBig, Clock, Inbox, PackageCheck, RotateCcw, Truck } from "lucide-react";
+import { ViewTabs, type ViewTab } from "@/components/admin/ViewTabs";
 import Link from "next/link";
 import { OrdersFilters } from "@/components/admin/OrdersFilters";
 import { EXTENDED_STATUSES } from "@/lib/order-status";
@@ -19,6 +21,16 @@ const PAYMENT_OPTIONS = [
 ];
 
 const PAGE_SIZES = [10, 25, 50, 100];
+
+const TABS: (Omit<ViewTab, "key" | "count"> & { key: OrderTab | "" })[] = [
+  { key: "", label: "Todos", icon: Inbox },
+  { key: "pagamento", label: "Aguardando pagamento", icon: Clock },
+  { key: "enviar", label: "Para enviar", icon: PackageCheck },
+  { key: "enviados", label: "Enviados", icon: Truck },
+  { key: "entregues", label: "Entregues", icon: CircleCheckBig },
+  { key: "trocas", label: "Trocas e devoluções", icon: RotateCcw },
+  { key: "cancelados", label: "Cancelados", icon: Ban },
+];
 
 const ORIGIN_OPTIONS = [
   { value: "", label: "Todas as origens" },
@@ -64,7 +76,10 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
   const page = Math.max(Number(valueOf(params, "page")) || 1, 1);
   // Pedidos por página (escolhido nos filtros): só valores da lista, para a URL não pedir páginas enormes.
   const limit = PAGE_SIZES.includes(Number(valueOf(params, "limit"))) ? Number(valueOf(params, "limit")) : 25;
-  const orders = await getOrders({
+  const tabParam = valueOf(params, "aba");
+  const tab = isOrderTab(tabParam) ? tabParam : "";
+  const [orders, counts] = await Promise.all([getOrders({
+    ...(tab ? { statuses: ORDER_TABS[tab], withOpenRequests: tab === "trocas" } : {}),
     query: valueOf(params, "q") || undefined,
     status: (await statusFilter(valueOf(params, "status"))) || undefined,
     paymentStatus: valueOf(params, "payment") || undefined,
@@ -74,7 +89,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
     origin: valueOf(params, "origem") || undefined,
     limit,
     offset: (page - 1) * limit,
-  });
+  }), getOrderTabCounts()]);
   const hasNext = orders.length === limit;
   const [extended, customSupported, config, templates] = await Promise.all([extendedStatusesSupported(), customStatusSupported(), getStatusConfig(), getEmailTemplates()]);
   const enabled = Object.fromEntries(Object.entries(templates).map(([k, t]) => [k, t.enabled]));
@@ -87,6 +102,9 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
         <p className="mt-1 text-sm text-zinc-500">Página {page} · {orders.length} {orders.length === 1 ? "pedido" : "pedidos"} · {limit} por página</p>
       </div>
 
+      <ViewTabs label="Visões dos pedidos" basePath="/admin/pedidos" params={params} current={tab}
+        tabs={TABS.map((t) => ({ ...t, count: counts[t.key || "todos"] }))} />
+
       <OrdersFilters
         initial={{ q: valueOf(params, "q"), status: valueOf(params, "status"), payment: valueOf(params, "payment"), carrier: valueOf(params, "carrier"), from: valueOf(params, "from"), to: valueOf(params, "to"), origem: valueOf(params, "origem"), limit: limit === 25 ? "" : String(limit) }}
         pageSizes={PAGE_SIZES}
@@ -97,8 +115,8 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
 
       {orders.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-zinc-700 p-12 text-center">
-          <p className="font-display text-xl font-black text-white">Nenhum pedido ainda</p>
-          <p className="mt-2 text-sm text-zinc-500">Os pedidos aparecerão aqui conforme os clientes comprarem na loja.</p>
+          <p className="font-display text-xl font-black text-white">{counts.todos ? "Nenhum pedido nesta visão" : "Nenhum pedido ainda"}</p>
+          <p className="mt-2 text-sm text-zinc-500">{counts.todos ? "Troque de aba ou ajuste a busca e os filtros." : "Os pedidos aparecerão aqui conforme os clientes comprarem na loja."}</p>
         </div>
       ) : (
         <OrdersTable rows={orders.map((o): OrderRowView => {

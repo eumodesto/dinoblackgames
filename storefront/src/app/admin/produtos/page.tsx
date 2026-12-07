@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { ADMIN_PAGE_SIZE, getAdminCategoryOptions, getAdminProducts } from "@/lib/server/catalog";
+import { ADMIN_PAGE_SIZE, getAdminCategoryOptions, getAdminProducts, getProductTabCounts, isProductTab, type ProductTab } from "@/lib/server/catalog";
+import { Archive, CalendarClock, CircleCheckBig, Layers, PencilLine, TriangleAlert } from "lucide-react";
+import { ViewTabs, type ViewTab } from "@/components/admin/ViewTabs";
 import { ProductsFilters, type ProductsFilterValues } from "@/components/admin/ProductsFilters";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import { ProductsTable } from "@/components/admin/ProductsTable";
@@ -9,7 +11,16 @@ import { ProductsImportExport } from "@/components/admin/ProductsImportExport";
 // durante `next build`, quando não há banco (a Vercel não tem DATABASE_URL no build).
 export const dynamic = "force-dynamic";
 
-type PageProps = { searchParams: Promise<{ page?: string } & Partial<ProductsFilterValues>> };
+type PageProps = { searchParams: Promise<{ page?: string; aba?: string } & Partial<ProductsFilterValues>> };
+
+const TABS: (Omit<ViewTab, "key" | "count"> & { key: ProductTab | "" })[] = [
+  { key: "", label: "Todos", icon: Layers },
+  { key: "publicados", label: "Publicados", icon: CircleCheckBig },
+  { key: "rascunhos", label: "Rascunhos", icon: PencilLine },
+  { key: "agendados", label: "Agendados", icon: CalendarClock },
+  { key: "alerta", label: "Estoque em alerta", icon: TriangleAlert },
+  { key: "arquivados", label: "Arquivados", icon: Archive },
+];
 
 export default async function AdminProductsPage({ searchParams }: PageProps) {
   const params = await searchParams;
@@ -17,13 +28,16 @@ export default async function AdminProductsPage({ searchParams }: PageProps) {
     q: (params.q ?? "").trim(), categoria: params.categoria ?? "", status: params.status ?? "", condicao: params.condicao ?? "",
     estoque: params.estoque ?? "", visibilidade: params.visibilidade ?? "", precoMin: params.precoMin ?? "", precoMax: params.precoMax ?? "",
   };
-  const [{ items: products, total, page, pages }, categories] = await Promise.all([
-    getAdminProducts({ page: Number(params.page) || 1, ...filters }),
+  const tab = params.aba && isProductTab(params.aba) ? params.aba : "";
+  const [{ items: products, total, page, pages }, categories, counts] = await Promise.all([
+    getAdminProducts({ page: Number(params.page) || 1, ...filters, aba: tab }),
     getAdminCategoryOptions(),
+    getProductTabCounts(),
   ]);
-  const filtered = Object.values(filters).some(Boolean);
+  const filtered = Object.values(filters).some(Boolean) || Boolean(tab);
   const href = (n: number) => {
     const query = new URLSearchParams(Object.entries(filters).filter(([, v]) => v));
+    if (tab) query.set("aba", tab);
     if (n > 1) query.set("page", String(n));
     const text = query.toString();
     return text ? `/admin/produtos?${text}` : "/admin/produtos";
@@ -43,6 +57,9 @@ export default async function AdminProductsPage({ searchParams }: PageProps) {
       </div>
 
       <div id="products-import-slot" className="empty:hidden" />
+
+      <ViewTabs label="Visões dos produtos" basePath="/admin/produtos" params={params} current={tab}
+        tabs={TABS.map((t) => ({ ...t, count: counts[t.key || "todos"] }))} />
 
       <ProductsFilters initial={filters} categories={categories} />
 

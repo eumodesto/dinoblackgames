@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { AdminSelect, type SelectOption } from "./AdminSelect";
+import { sameQuery, withTab } from "@/lib/admin-query";
 
 export type ProductsFilterValues = { q: string; categoria: string; status: string; condicao: string; estoque: string; visibilidade: string; precoMin: string; precoMax: string };
 const KEYS: (keyof ProductsFilterValues)[] = ["q", "categoria", "status", "condicao", "estoque", "visibilidade", "precoMin", "precoMax"];
@@ -33,14 +34,15 @@ export function ProductsFilters({ initial, categories }: { initial: ProductsFilt
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const query = toQuery(values);
+  // A aba da lista (?aba=) não é um filtro daqui, mas segue na URL quando os filtros mudam.
+  const query = withTab(toQuery(values), current.get("aba"));
   const set = (key: keyof ProductsFilterValues) => (value: string) => setValues((old) => ({ ...old, [key]: value }));
   const active = KEYS.some((key) => values[key]);
 
   useEffect(() => {
     const shown = new URLSearchParams(current.toString());
     shown.delete("page");
-    if (shown.toString() === query) return;
+    if (sameQuery(shown, query)) return;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       startTransition(() => router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false }));
