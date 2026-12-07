@@ -336,7 +336,7 @@ async function prepare(csv: string): Promise<{ analysis: ImportAnalysis; prepare
 
     if (wantsVariants) {
       for (const v of vs) if (v.price === null) errors.push(at(v.row, "preco é obrigatório em todas as linhas deste produto."));
-      if (vs.length > 60) errors.push(`Variações demais (${vs.length}); o máximo é 60 por produto.`);
+      if (vs.length > 5000) errors.push(`Variações demais (${vs.length}); acima de 5.000 por produto.`);
 
       // opções: todas as linhas com os mesmos nomes de opção
       const optNames = Object.keys(vs[0].options);

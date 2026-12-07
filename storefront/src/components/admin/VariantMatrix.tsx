@@ -85,6 +85,13 @@ export function VariantMatrix({ variants, options, media, extras, hasOptions, on
   const [amount, setAmount] = useState("");
   const [photoFor, setPhotoFor] = useState<string | null>(null);
   const [flash, setFlash] = useState("");
+  // Paginação: produtos com muitas variações ficam leves de editar (a edição em massa continua valendo para todas).
+  const [pageSize, setPageSize] = useState(25);
+  const [page, setPage] = useState(1);
+  const pages = Math.max(1, Math.ceil(variants.length / pageSize));
+  const current = Math.min(page, pages);
+  const start = (current - 1) * pageSize;
+  const pageRows = variants.slice(start, start + pageSize);
 
   const keys = useMemo(() => new Set(variants.map((v) => v.key)), [variants]);
   const sel = useMemo(() => new Set([...selected].filter((k) => keys.has(k))), [selected, keys]);
@@ -211,7 +218,8 @@ export function VariantMatrix({ variants, options, media, extras, hasOptions, on
             {extras && <th className="pb-2 pr-2 font-bold">Preço no Pix</th>}
             <th className="pb-2 pr-2 font-bold">Estoque</th><th className="pb-2 pr-2 font-bold">Mínimo</th><th className="pb-2 font-bold">Parcelas</th>
           </tr></thead>
-          <tbody ref={tableRef}>{variants.map((v, i) => {
+          <tbody ref={tableRef}>{pageRows.map((v, n) => {
+            const i = start + n;
             const f = inputs(v);
             return (
               <tr key={v.key} data-ridx={i} className={`border-t border-zinc-800 ${rowDrag === i ? "bg-dino-red/10 outline outline-1 outline-dino-red/60" : sel.has(v.key) ? "bg-dino-red/5" : ""}`}>
@@ -233,7 +241,8 @@ export function VariantMatrix({ variants, options, media, extras, hasOptions, on
 
       {/* Celular: um cartão por variação */}
       <ul ref={cardsRef} className="grid gap-2 md:hidden">
-        {variants.map((v, i) => {
+        {pageRows.map((v, n) => {
+          const i = start + n;
           const f = inputs(v);
           return (
             <li key={v.key} data-ridx={i} className={`rounded-xl border p-3 ${rowDrag === i ? "border-dino-red ring-2 ring-dino-red/40" : sel.has(v.key) ? "border-dino-red/60 bg-dino-red/5" : "border-zinc-800 bg-zinc-950"}`}>
@@ -256,6 +265,27 @@ export function VariantMatrix({ variants, options, media, extras, hasOptions, on
         })}
       </ul>
 
+      {variants.length > 25 && (
+        <nav aria-label="Páginas das variações" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-xs text-zinc-400">
+          <span>Mostrando <strong className="text-white">{start + 1}–{Math.min(start + pageSize, variants.length)}</strong> de <strong className="text-white">{variants.length}</strong> variações</span>
+          <div className="flex items-center gap-1">
+            <button type="button" className={pagerBtn} onClick={() => setPage(1)} disabled={current === 1} aria-label="Primeira página">«</button>
+            <button type="button" className={pagerBtn} onClick={() => setPage(current - 1)} disabled={current === 1} aria-label="Página anterior">‹</button>
+            {pageList(current, pages).map((p, k) => p === 0
+              ? <span key={`gap-${k}`} className="px-1 text-zinc-600">…</span>
+              : <button key={p} type="button" onClick={() => setPage(p)} aria-current={p === current ? "page" : undefined}
+                  className={`${pagerBtn} ${p === current ? "!border-dino-red bg-dino-red/15 text-white" : ""}`}>{p}</button>)}
+            <button type="button" className={pagerBtn} onClick={() => setPage(current + 1)} disabled={current === pages} aria-label="Próxima página">›</button>
+            <button type="button" className={pagerBtn} onClick={() => setPage(pages)} disabled={current === pages} aria-label="Última página">»</button>
+          </div>
+          <label className="flex items-center gap-2">Por página
+            <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }} className="h-8 rounded-lg border border-zinc-700 bg-zinc-900 px-2 text-xs text-white outline-none focus:border-dino-red" aria-label="Variações por página">
+              {[25, 50, 100, 200].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        </nav>
+      )}
+
       {hasOptions && variants.length > 1 && (
         <p className="text-[11px] text-zinc-500">{movable ? "Arraste as linhas pela alça para definir a ordem na página do produto." : "A ordem das linhas segue a ordem das variações e dos valores acima (arraste-os para mudar); é a mesma ordem da página do produto."}</p>
       )}
@@ -271,4 +301,16 @@ export function VariantMatrix({ variants, options, media, extras, hasOptions, on
       />
     </div>
   );
+}
+
+const pagerBtn = "grid h-8 min-w-8 place-items-center rounded-lg border border-zinc-700 px-2 text-xs font-bold text-zinc-300 transition hover:border-zinc-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-40";
+
+/** Números de página com reticências (0 = "…"): sempre a primeira, a última e as vizinhas da atual. */
+function pageList(current: number, pages: number): number[] {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
+  const set = new Set([1, pages, current - 1, current, current + 1].filter((p) => p >= 1 && p <= pages));
+  const sorted = [...set].sort((a, b) => a - b);
+  const out: number[] = [];
+  sorted.forEach((p, i) => { if (i > 0 && p - sorted[i - 1] > 1) out.push(0); out.push(p); });
+  return out;
 }
