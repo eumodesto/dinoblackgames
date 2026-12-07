@@ -405,6 +405,16 @@
   background: transparent; color: var(--gd-muted); border: 0; cursor: pointer;
 }
 .gd-app .gd-chips .gd-chip button:hover { background: color-mix(in srgb, var(--gd-coral) 25%, transparent); color: var(--gd-coral); }
+/* Nome do valor (clique para renomear): texto numa linha, sem o tamanho fixo do botão ✕. */
+.gd-app .gd-chips .gd-chip button.gd-chip-label {
+  display: inline; inline-size: auto; block-size: auto; padding: 2px 4px; border-radius: 6px;
+  font: inherit; color: inherit; white-space: nowrap; cursor: text;
+}
+.gd-app .gd-chips .gd-chip button.gd-chip-label:hover { background: color-mix(in srgb, var(--gd-ink) 10%, transparent); color: inherit; }
+.gd-app .gd-chips .gd-chip input.gd-chip-edit {
+  inline-size: auto; min-inline-size: 4ch; padding: 2px 6px; border-radius: 6px; font: inherit; color: var(--gd-ink);
+  background: var(--gd-inner); border: 1px solid var(--gd-focus); outline: none;
+}
 .gd-app select option { color: var(--gd-ink); background: var(--gd-surface); }
 .gd-app :is(.rounded-2xl, .rounded-xl):is(.border) { border-radius: 20px; }
 
@@ -550,20 +560,24 @@
 /* Raio de cima explícito: com 999px e o de baixo zerado, o navegador escala o canto para a altura toda (60px). */
 .gd-top[data-docked] {
   border-radius: 30px 30px 0 0; border-block-end-color: transparent;
-  background: linear-gradient(180deg, var(--gd-gloss), transparent 45%), color-mix(in srgb, var(--gd-surface) 90%, transparent);
+  background: linear-gradient(180deg, var(--gd-gloss), transparent 45%), color-mix(in srgb, var(--gd-surface) 97%, transparent);
   box-shadow: inset 1px 1px 1px var(--gd-edge-light), inset -1px 0 1px var(--gd-edge-shade);
 }
 .pf-toolbar[data-docked] {
+  /* Entra 14px por baixo do cabeçalho (que fica por cima): sem costura entre os dois. A margem negativa
+     compensa o padding, então as abas e o conteúdo abaixo não saem do lugar. */
+  inset-block-start: calc(var(--pf-sticky-top, 69px) - 14px);
+  margin-block-start: -14px;
   margin-inline: calc(-1 * var(--pf-dock-start, 0px)) calc(-1 * var(--pf-dock-end, 0px));
-  padding: 0 9px 8px 13px;
+  padding: 14px 9px 8px 13px;
   border-block-start-color: transparent; border-radius: 0 0 30px 30px;
-  background: linear-gradient(0deg, var(--gd-gloss), transparent 55%), color-mix(in srgb, var(--gd-surface) 90%, transparent);
+  background: linear-gradient(0deg, var(--gd-gloss), transparent 55%), color-mix(in srgb, var(--gd-surface) 97%, transparent);
   box-shadow: inset 1px 0 1px var(--gd-edge-light), inset -1px -1px 1px var(--gd-edge-shade), 0 14px 26px -16px rgb(var(--gd-dark-shadow) / 60%);
   backdrop-filter: blur(15px) saturate(1.35); -webkit-backdrop-filter: blur(15px) saturate(1.35);
 }
 @media (max-width: 720px) {
   .pf-toolbar { border-radius: 18px; }
-  .pf-toolbar[data-docked] { border-radius: 0 0 21px 21px; padding: 0 7px 7px; }
+  .pf-toolbar[data-docked] { border-radius: 0 0 21px 21px; padding: 14px 7px 7px; }
 }
 @media (max-width: 760px) { .gd-top[data-docked] { border-radius: 21px 21px 0 0; } }
 

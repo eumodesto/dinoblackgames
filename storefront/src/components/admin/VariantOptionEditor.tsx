@@ -21,13 +21,14 @@ type Props = {
   typed: boolean;
   onChange: (patch: Partial<OptionDef>) => void;
   onRemove: () => void;
-  onForgetSaved: (code: string, label: string) => void;
+  /** Troca o nome de um valor mantendo as combinações já cadastradas (preço, estoque, fotos). */
+  onRenameValue?: (from: string, to: string) => void;
 };
 
 /** Cor de um valor: a escolhida no seletor ou, sem ela, a deduzida do nome ("Azul" → azul). */
 export const swatchOf = (v: OptionValueDef) => (isHex(v.swatch) ? v.swatch : colorSwatch(v.label));
 
-export function VariantOptionEditor({ option, takenCodes, presets, typed, onChange, onRemove, onForgetSaved, dragHandle, order }: Props & { dragHandle?: ReactNode; order?: number }) {
+export function VariantOptionEditor({ option, takenCodes, presets, typed, onChange, onRemove, onRenameValue, dragHandle, order }: Props & { dragHandle?: ReactNode; order?: number }) {
   const preset = presetByName(option.name);
   const code = option.code || optionCode(option.name);
   const isColor = isColorOption(code, option.name);
@@ -35,12 +36,7 @@ export function VariantOptionEditor({ option, takenCodes, presets, typed, onChan
   const [hex, setHex] = useState("#2563eb");
   const [colorName, setColorName] = useState("");
 
-  const savedForType = preset ? presets.values[preset.code] ?? [] : [];
   const has = (l: string) => option.values.some((v) => v.label.toLowerCase() === l.toLowerCase());
-  const suggestions = [
-    ...(preset?.suggestions ?? []).map((s) => ({ label: s, saved: false } as OptionValueDef & { saved: boolean })),
-    ...savedForType.map((v) => ({ ...v, saved: true })),
-  ].filter((s) => !has(s.label));
 
   const addValue = (v: OptionValueDef) => {
     const value = v.label.trim();
@@ -49,6 +45,25 @@ export function VariantOptionEditor({ option, takenCodes, presets, typed, onChan
   };
   const patchValue = (i: number, patch: Partial<OptionValueDef>) => onChange({ values: option.values.map((v, j) => (j === i ? { ...v, ...patch } : v)) });
   const removeValue = (i: number) => onChange({ values: option.values.filter((_, j) => j !== i) });
+
+  // Renomear no próprio chip: clique no nome, Enter (ou sair do campo) confirma, Esc cancela.
+  const [editing, setEditing] = useState<number | null>(null);
+  const [editText, setEditText] = useState("");
+  const [editError, setEditError] = useState("");
+  const startEdit = (i: number) => { setEditing(i); setEditText(option.values[i].label); setEditError(""); };
+  const cancelEdit = () => { setEditing(null); setEditError(""); };
+  const commitEdit = () => {
+    if (editing === null) return;
+    const from = option.values[editing]?.label;
+    const to = editText.trim();
+    if (!from || !to || to === from) return cancelEdit();
+    if (option.values.some((v, j) => j !== editing && v.label.toLowerCase() === to.toLowerCase())) {
+      setEditError(`Já existe o valor "${to}".`);
+      return;
+    }
+    if (onRenameValue) onRenameValue(from, to); else patchValue(editing, { label: to });
+    cancelEdit();
+  };
 
   // Ordem dos valores = ordem na página do produto. Arrastar com o mouse (o valor inteiro) ou pela alça ⠿
   // (toque), ou focar a alça e usar as setas.
@@ -195,7 +210,18 @@ export function VariantOptionEditor({ option, takenCodes, presets, typed, onChan
                       </label>
                     )}
                     {isColor && !typed && sw && <i aria-hidden className="h-3.5 w-3.5 rounded-full border border-white/25" style={{ background: sw }} />}
-                    {v.label}
+                    {editing === i ? (
+                      <input autoFocus aria-label={`Novo nome de ${v.label}`} className="gd-chip-edit" value={editText}
+                        size={Math.max(4, editText.length + 1)}
+                        onChange={(e) => { setEditText(e.target.value); setEditError(""); }}
+                        onBlur={commitEdit}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") { e.preventDefault(); commitEdit(); }
+                          else if (e.key === "Escape") { e.preventDefault(); cancelEdit(); }
+                        }} />
+                    ) : (
+                      <button type="button" className="gd-chip-label" title="Clique para renomear" aria-label={`Renomear ${v.label}`} onClick={() => startEdit(i)}>{v.label}</button>
+                    )}
                     <button type="button" aria-label={`Remover ${v.label}`} onClick={() => removeValue(i)}>✕</button>
                   </span>
                 );
@@ -203,7 +229,8 @@ export function VariantOptionEditor({ option, takenCodes, presets, typed, onChan
               <input className="gd-bare text-sm text-white" value={option.draft} placeholder={option.values.length ? "Adicionar outro valor" : "Digite o valor e pressione Enter"} onChange={(e) => onChange({ draft: e.target.value })}
                 onKeyDown={(e) => { if ((e.key === "Enter" || e.key === ",") && option.draft.trim()) { e.preventDefault(); addValue({ label: option.draft }); } }} />
             </div>
-            {option.values.length > 1 && <p className="mt-1 text-[11px] text-zinc-500">Arraste os valores para definir a ordem em que aparecem na loja.</p>}
+            {editError && <p role="alert" className="mt-1 text-[11px] font-semibold text-red-300">{editError}</p>}
+            {option.values.length > 0 && <p className="mt-1 text-[11px] text-zinc-500">{option.values.length > 1 ? "Arraste para ordenar como aparecem na loja; clique no nome para renomear." : "Clique no nome para renomear."}</p>}
             </>
           )}
         </div>
@@ -222,25 +249,6 @@ export function VariantOptionEditor({ option, takenCodes, presets, typed, onChan
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (isHex(hex) && colorName.trim()) { addValue({ label: colorName, swatch: hex.toLowerCase() }); setColorName(""); } } }} />
           <button type="button" className={ghost} disabled={!isHex(hex) || !colorName.trim()} onClick={() => { addValue({ label: colorName, swatch: hex.toLowerCase() }); setColorName(""); }}>Adicionar cor</button>
           {!isHex(hex) && <span className="text-[11px] text-red-300">Use o formato #RRGGBB</span>}
-        </div>
-      )}
-
-      {suggestions.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-zinc-500">Sugestões:</span>
-          {suggestions.map((sug) => {
-            const sw = isColor ? swatchOf(sug) : null;
-            return (
-              <span key={sug.label} className="inline-flex items-center overflow-hidden rounded-full border border-dashed border-zinc-600 text-xs font-semibold text-zinc-300 transition hover:border-dino-red">
-                <button type="button" onClick={() => addValue({ label: sug.label, swatch: sug.swatch ?? null, price: sug.price })} className="inline-flex items-center gap-1.5 px-2.5 py-1 hover:text-white">
-                  {sw && <i aria-hidden className="h-3 w-3 rounded-full border border-white/25" style={{ background: sw }} />}+ {sug.label}
-                </button>
-                {sug.saved && preset && (
-                  <button type="button" title="Esquecer esta opção salva" aria-label={`Esquecer ${sug.label}`} onClick={() => onForgetSaved(preset.code, sug.label)} className="border-l border-zinc-700 px-1.5 py-1 text-zinc-500 hover:text-red-300">✕</button>
-                )}
-              </span>
-            );
-          })}
         </div>
       )}
     </div>

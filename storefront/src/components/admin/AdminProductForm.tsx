@@ -269,6 +269,23 @@ export function AdminProductForm({ productId }: { productId?: string }) {
     }
     if (recombine) updateOptions(next); else setOptions(next);
   };
+  /** Renomeia um valor (ex.: "120GB" → "120GB Até 15 Jogos") sem perder as combinações: preço, estoque e SKU
+   *  seguem a linha, e as fotos marcadas com o nome antigo passam para o novo. */
+  const renameOptionValue = (index: number, from: string, to: string) => {
+    const option = options[index];
+    const code = option.code || optionCode(option.name);
+    const next = options.map((o, i) => (i === index ? { ...o, values: o.values.map((v) => (v.label === from ? { ...v, label: to } : v)) } : o));
+    setVariants((cur) => cur.map((v) => {
+      if (v.options[code] !== from) return v;
+      const o = { ...v.options, [code]: to };
+      return { ...v, options: o, key: variantKey(o) };
+    }));
+    if (photoAxis.id === code) {
+      setMedia((c) => c.map((m) => (m.optionValue === from ? { ...m, optionValue: to } : m)));
+      if (photoTab === from) setPhotoTab(to);
+    }
+    updateOptions(next);
+  };
   const patchVariant = (key: string, patch: Partial<VariantRow>) => setVariants((current) => current.map((v) => (v.key === key ? { ...v, ...patch } : v)));
   /** Arrastar uma linha da tabela (uma variação só) muda a ordem do valor dela, que é a ordem na loja. */
   const rowOption = combinable(options).length === 1 ? combinable(options)[0] : null;
@@ -296,12 +313,6 @@ export function AdminProductForm({ productId }: { productId?: string }) {
       const data = res && res.ok ? await res.json().catch(() => null) : null;
       if (data?.presets) setPresets(data.presets);
     }
-  }
-  async function forgetSaved(code: string, value: string) {
-    const preset = presetByCode(code);
-    const res = await fetch("/api/admin/products/presets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, name: preset?.name ?? code, values: [], remove: [value] }) }).catch(() => null);
-    const data = res && res.ok ? await res.json().catch(() => null) : null;
-    if (data?.presets) setPresets(data.presets);
   }
 
   // Prévia: o produto montado com o que está no formulário agora (só calcula com o modal aberto).
@@ -570,8 +581,8 @@ export function AdminProductForm({ productId }: { productId?: string }) {
           presets={presets}
           takenCodes={new Set(options.filter((_, i) => i !== index).map((o) => o.code || optionCode(o.name)))}
           onChange={(patch) => patchOption(index, patch)}
+          onRenameValue={(from, to) => renameOptionValue(index, from, to)}
           onRemove={() => updateOptions(options.filter((_, i) => i !== index))}
-          onForgetSaved={forgetSaved}
         />
         </div>
       ))}</div>}
