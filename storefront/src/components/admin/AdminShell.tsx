@@ -87,9 +87,15 @@ function Dock({ pathname, access }: { pathname: string; access: Access }) {
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
 
-  // Mantém o item atual visível ao trocar de página.
+  // Mantém o item atual visível ao trocar de página. Rola só a barra, na horizontal: scrollIntoView também
+  // rolava a página até a barra (no computador ela fica no fim da página), e toda tela abria lá embaixo.
   useEffect(() => {
-    nav.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ inline: "center", block: "nearest" });
+    const bar = nav.current;
+    const item = bar?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!bar || !item) return;
+    const b = bar.getBoundingClientRect(), i = item.getBoundingClientRect();
+    const left = bar.scrollLeft + (i.left - b.left) - (bar.clientWidth - i.width) / 2;
+    bar.scrollTo({ left: Math.max(0, left) });
   }, [pathname]);
 
   function onPointerDown(event: React.PointerEvent<HTMLElement>) {

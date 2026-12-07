@@ -664,3 +664,16 @@ a.gd-metric:active { transform: translateY(0); }
 
 /* Pilha de fotos dos pedidos: o contorno separa as fotos com a cor da superfície (clara ou escura). */
 .gd-app .gd-stack-ring { --tw-ring-color: var(--gd-surface); }
+
+/* Link curto do produto (cabeçalho da edição): link com contador e ações numa linha. */
+.pf-share { inline-size: min(100%, 520px); }
+.pf-share-icon { flex: none; inline-size: 15px; block-size: 15px; color: var(--gd-muted); }
+.pf-share-row { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 12px; border-radius: 999px; border: 1px solid var(--gd-line); background: var(--gd-inner); }
+.pf-share-row input { flex: 1 1 auto; min-inline-size: 0; border: 0; background: transparent; padding: 0; font: 600 13px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--gd-ink); outline: none; text-overflow: ellipsis; }
+.pf-share-count { flex: none; font-size: 11px; font-weight: 700; color: var(--gd-muted); font-variant-numeric: tabular-nums; }
+.pf-share-row :is(.gd-primary, .gd-secondary) { flex: none; min-block-size: 34px; padding-block: 0; }
+.pf-share-row .gd-icon-button { flex: none; min-inline-size: 34px; min-block-size: 34px; }
+@media (max-width: 560px) {
+  .pf-share-row { flex-wrap: wrap; border-radius: 16px; padding: 8px; }
+  .pf-share-row input { flex-basis: 100%; padding: 4px 6px; }
+}

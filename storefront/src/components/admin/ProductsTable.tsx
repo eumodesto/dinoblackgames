@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Copy, Eye } from "lucide-react";
+import { Copy, Eye, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GooeyFilter } from "@/components/ui/liquid-toggle";
 import { BulkEditPanel } from "./BulkEditPanel";
@@ -36,6 +36,51 @@ export function ProductsTable({ products, categories }: { products: ProductRow[]
   const [duplicating, setDuplicating] = useState<string | null>(null);
   const [error, setError] = useState("");
 
+  // Exclusão (uma linha ou a seleção): primeiro conta o que sai de vez e o que só pode ser arquivado; depois confirma.
+  type DeleteCheck = { found: number; deletable: number; archived: { id: string; name: string; reason: "sold" | "kit" }[] };
+  const [toDelete, setToDelete] = useState<ProductRow[] | null>(null);
+  const [check, setCheck] = useState<DeleteCheck | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const checkRun = useRef(0); // só vale a resposta da última conferência (cancelar e abrir outra não mistura)
+  const closeDelete = () => { checkRun.current++; setToDelete(null); setCheck(null); };
+  async function askDelete(rows: ProductRow[]) {
+    setNotice(""); setError(""); setPanel(false);
+    setToDelete(rows); setCheck(null);
+    const run = ++checkRun.current;
+    try {
+      const res = await fetch("/api/admin/products/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: rows.map((r) => r.id), dryRun: true }) });
+      const data = await res.json().catch(() => ({}));
+      if (run !== checkRun.current) return;
+      if (!res.ok) throw new Error(data.error ?? "Não foi possível conferir os produtos.");
+      setCheck(data);
+    } catch (e) {
+      if (run !== checkRun.current) return;
+      setToDelete(null);
+      setError(e instanceof Error ? e.message : "Não foi possível conferir os produtos.");
+    }
+  }
+  async function confirmDelete() {
+    if (!toDelete || deleting) return;
+    setDeleting(true);
+    try {
+      const res = await fetch("/api/admin/products/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: toDelete.map((r) => r.id) }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? "Não foi possível excluir.");
+      const parts = [
+        data.deleted ? `${data.deleted} produto${data.deleted === 1 ? " excluído" : "s excluídos"}` : "",
+        data.archived ? `${data.archived} arquivado${data.archived === 1 ? "" : "s"} (já vendido${data.archived === 1 ? "" : "s"} ou em kit)` : "",
+      ].filter(Boolean);
+      setNotice(`${parts.join(" e ")}.`);
+      closeDelete(); setSelected(new Set());
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Não foi possível excluir.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+  const one = toDelete?.length === 1 ? toDelete[0] : null;
+
   async function duplicate(p: ProductRow) {
     if (duplicating) return;
     setDuplicating(p.id);
@@ -64,6 +109,7 @@ export function ProductsTable({ products, categories }: { products: ProductRow[]
             <p className="text-sm font-bold text-white">{chosen.length} selecionado{chosen.length === 1 ? "" : "s"}{all && ids.length > 1 ? " (a página toda)" : ""}</p>
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={() => { setNotice(""); setPanel((v) => !v); }} aria-expanded={panel} className="h-10 rounded-xl bg-dino-red px-4 text-sm font-bold text-white hover:bg-dino-red-hover">{panel ? "Fechar edição" : "Editar em lote"}</button>
+              <button type="button" onClick={() => void askDelete(products.filter((p) => selected.has(p.id)))} className="inline-flex h-10 items-center gap-2 rounded-xl border border-red-500/40 px-4 text-sm font-bold text-red-300 hover:bg-red-500/10 hover:text-red-200"><Trash2 size={15} aria-hidden />Excluir</button>
               <button type="button" onClick={() => setSelected(new Set())} className="h-10 rounded-xl border border-zinc-700 px-4 text-sm font-bold text-zinc-200 hover:text-white">Limpar seleção</button>
             </div>
           </div>
@@ -78,6 +124,30 @@ export function ProductsTable({ products, categories }: { products: ProductRow[]
         </div>
       )}
 
+      {toDelete && (
+        <div role="alertdialog" aria-labelledby="del-title" aria-describedby="del-text" className="sticky top-2 z-30 rounded-2xl border border-red-500/40 bg-zinc-900/95 p-4 shadow-xl backdrop-blur">
+          <p id="del-title" className="text-sm font-bold text-white">{one ? `Excluir "${one.name}"?` : `Excluir ${toDelete.length} produtos?`}</p>
+          <div id="del-text" className="mt-1 space-y-1 text-xs leading-5 text-zinc-400">
+            {!check ? <p>Conferindo pedidos e kits…</p> : (
+              <>
+                {check.deletable > 0 && <p><strong className="text-red-300">{check.deletable === check.found && one ? "Ele sai" : `${check.deletable} sa${check.deletable === 1 ? "i" : "em"}`} de vez</strong>, com variações, fotos do produto e estoque. Não dá para desfazer.</p>}
+                {check.archived.length > 0 && (
+                  <p><strong className="text-amber-300">{check.archived.length === 1 && one ? "Ele vai" : `${check.archived.length} ${check.archived.length === 1 ? "vai" : "vão"}`} para Arquivados</strong> em vez de sair: {check.archived.length === 1 ? (check.archived[0].reason === "sold" ? "já foi vendido" : "faz parte de um kit") : "já foram vendidos ou fazem parte de um kit"}, e o histórico dos pedidos depende {check.archived.length === 1 ? "dele" : "deles"}.
+                    {!one && <span className="block text-zinc-500">{check.archived.slice(0, 4).map((a) => a.name).join(", ")}{check.archived.length > 4 ? ` e mais ${check.archived.length - 4}` : ""}</span>}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={() => void confirmDelete()} disabled={!check || deleting} className="inline-flex h-10 items-center gap-2 rounded-xl bg-red-600 px-4 text-sm font-bold text-white hover:bg-red-500 disabled:opacity-50">
+              <Trash2 size={15} aria-hidden />{deleting ? "Excluindo…" : check && check.deletable === 0 ? "Arquivar" : "Excluir"}
+            </button>
+            <button type="button" onClick={closeDelete} disabled={deleting} className="h-10 rounded-xl border border-zinc-700 px-4 text-sm font-bold text-zinc-200 hover:text-white">Cancelar</button>
+          </div>
+        </div>
+      )}
+
       <div className="overflow-x-auto rounded-2xl border border-zinc-800">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-zinc-800 bg-zinc-900">
@@ -89,7 +159,7 @@ export function ProductsTable({ products, categories }: { products: ProductRow[]
               <th className="px-4 py-3 font-bold text-zinc-400">Preço</th>
               <th className="hidden px-4 py-3 font-bold text-zinc-400 sm:table-cell">Estoque</th>
               <th className="px-4 py-3 font-bold text-zinc-400">Na loja</th>
-              <th className="w-12 py-3 pr-2 text-right font-bold text-zinc-400 lg:w-24 lg:pr-4"><span className="sr-only">Ações</span></th>
+              <th className="w-12 py-3 pr-2 text-right font-bold text-zinc-400 lg:w-36 lg:pr-4"><span className="sr-only">Ações</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-800 bg-zinc-950">
@@ -116,6 +186,9 @@ export function ProductsTable({ products, categories }: { products: ProductRow[]
                     </a>
                     <button type="button" onClick={() => void duplicate(p)} disabled={duplicating !== null} title="Duplicar como rascunho" aria-label={`Duplicar ${p.name} como rascunho`} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-zinc-700 text-zinc-300 transition hover:border-dino-red hover:text-white disabled:opacity-50">
                       {duplicating === p.id ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-500 border-t-white" aria-hidden /> : <Copy size={16} aria-hidden />}
+                    </button>
+                    <button type="button" onClick={() => void askDelete([p])} disabled={deleting} title="Excluir" aria-label={`Excluir ${p.name}`} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-zinc-700 text-zinc-300 transition hover:border-red-500 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50">
+                      <Trash2 size={16} aria-hidden />
                     </button>
                   </div>
                 </td>
