@@ -5,6 +5,7 @@ import { customerView } from "@/lib/order-status-config";
 import { orderPolicy, type PolicyResult } from "@/lib/order-policy";
 import { CheckoutError, getOrderStatus } from "./checkout";
 import { getStatusConfig } from "./order-status-config";
+import { refreshOrderTracking } from "./shipment-tracking";
 import { getSql } from "./sql";
 import { currentUser } from "./supabase-auth";
 
@@ -123,6 +124,8 @@ export type ShipmentView = {
   trackingUrl: string | null;
   shippedAt: string | null;
   deliveredAt: string | null;
+  /** Última consulta automática ao Melhor Envio; null se a remessa não está ligada a uma etiqueta de lá. */
+  syncedAt: string | null;
   events: { at: string | null; status: string; place: string | null }[];
 };
 
@@ -163,6 +166,9 @@ const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
 export async function getMyOrder(c: Customer, number: string): Promise<MyOrder | null> {
   const found = await findMyOrder(c, number);
   if (!found) return null;
+  // Rastreio do Melhor Envio: se a última consulta tiver mais de 15 minutos, consulta agora (no máximo ~3,5 s).
+  // Vem antes do retrato do pedido porque a consulta pode mudar o pedido para "Enviado" ou "Entregue".
+  await refreshOrderTracking(found.id);
   let dto: OrderDto;
   try {
     // Mesmo retrato da página de confirmação: confere no Mercado Pago o pagamento pendente.
@@ -173,8 +179,11 @@ export async function getMyOrder(c: Customer, number: string): Promise<MyOrder |
   }
   const sql = await getSql();
   const [shipRows, eventRows, requestRows] = await Promise.all([
-    sql.query<{ status: string; carrier: string | null; service: string | null; tracking_code: string | null; shipped_at: string | null; delivered_at: string | null; events: unknown }>(
-      "select status::text as status, carrier, service, tracking_code, shipped_at, delivered_at, events from shipments where order_id = $1::uuid order by created_at desc",
+    sql.query<{ status: string; carrier: string | null; service: string | null; tracking_code: string | null; shipped_at: string | null; delivered_at: string | null; events: unknown; last_synced_at: string | null; provider_order_id: string | null }>(
+      // to_jsonb: funciona com ou sem a migração do rastreio automático (colunas ausentes viram null).
+      `select status::text as status, carrier, service, tracking_code, shipped_at, delivered_at, events,
+              to_jsonb(s) ->> 'last_synced_at' as last_synced_at, to_jsonb(s) ->> 'provider_order_id' as provider_order_id
+         from shipments s where order_id = $1::uuid order by created_at desc`,
       [found.id],
     ),
     // Só mudanças de status: notas internas da equipe não aparecem para o cliente.
@@ -198,6 +207,7 @@ export async function getMyOrder(c: Customer, number: string): Promise<MyOrder |
     trackingUrl: trackingUrl(s.tracking_code),
     shippedAt: iso(s.shipped_at),
     deliveredAt: iso(s.delivered_at),
+    syncedAt: s.provider_order_id ? iso(s.last_synced_at) : null,
     events: (Array.isArray(s.events) ? s.events : [])
       .map((e) => (e && typeof e === "object" ? (e as Record<string, unknown>) : {}))
       .filter((e) => typeof e.status === "string")

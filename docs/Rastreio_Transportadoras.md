@@ -30,6 +30,21 @@ Conclusão: Melhor Envio e SuperFrete dão o **status oficial** (postado, entreg
 5. **Página do cliente**: mostra "Atualizado há X min". Se o último sincronismo tiver mais de 15 min, a página consulta na hora (com limite de tempo) antes de exibir.
 6. **Fase 2, opcional**: agregador para o histórico detalhado, só para pedidos em trânsito.
 
+## O que foi implementado (07/12/2026)
+
+As etiquetas são compradas **no site do Melhor Envio**, então o webhook não dispara: a loja consulta.
+
+- **Migration** `20261207000036_shipment_tracking_sync.sql`: colunas `provider`, `provider_order_id`, `provider_ref_code`, `last_synced_at` e `sync_error` em `shipments`.
+- **`lib/server/shipment-tracking.ts`**: acha a etiqueta pelo código (`orders/search`) e depois lê o status em lote (`shipment/tracking`). Só avança o status (pronto → enviado → entregue, ou "não entregue"), grava as datas de postagem e entrega, acrescenta eventos sem repetir e registra em `order_events`. Pedido em "Em preparação" passa sozinho para "Enviado" e depois "Entregue" pela mesma rotina do painel, que manda os e-mails. Pedido ainda em "Pago" não pula a separação.
+- **Quando consulta**:
+  - na rotina de 5 minutos (`/api/cron/expire-orders`, chamada pelo pg_cron), cada remessa no máximo a cada 30 min e até 40 por vez;
+  - ao abrir `/conta/pedidos/[numero]`, se a última consulta tiver mais de 15 min (espera no máximo 3,5 s);
+  - ao salvar a remessa com código no painel (na hora).
+- Cada remessa é reservada no banco antes da consulta, então duas chamadas simultâneas não consultam a mesma remessa duas vezes.
+- **Painel**: a caixa "Expedição" mostra a última consulta ou o problema (código não achado, token sem permissão…).
+- **Cliente**: a linha do tempo da entrega é preenchida com "Etiqueta gerada", "Objeto postado na transportadora" e "Entregue ao destinatário", e a página mostra "Status atualizado automaticamente" com a hora.
+- **Escopos OAuth**: `ME_SCOPES` passou a pedir `orders-read shipping-tracking`. Conta conectada antes precisa clicar em "Conectar" de novo. No modo token, gere um token com essas permissões.
+
 ## Pontos a confirmar antes de implementar
 
 - Onde as etiquetas são compradas hoje (site do Melhor Envio, site da SuperFrete ou outro lugar). Isso decide se o webhook do Melhor Envio funciona ou se a loja depende da consulta periódica.

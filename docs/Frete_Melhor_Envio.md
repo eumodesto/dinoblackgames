@@ -33,7 +33,7 @@ Pontos que a documentação nova não detalha e foram seguidos pelo padrão conh
   - Transportadoras fora do ar: o cliente vê um aviso para tentar de novo.
   - CEP do DF: a retirada na loja aparece sempre.
 - **Telas**: página do produto (cota a variação escolhida), gaveta do carrinho (bloco "Calcular frete") e checkout. O CEP digitado fica salvo no navegador e já vem preenchido nas outras telas. No pedido, o frete é sempre recalculado no servidor.
-- **Só cotação**: nenhuma rota compra frete, gera etiqueta ou movimenta saldo.
+- **Sem compra**: nenhuma rota compra frete, gera etiqueta ou movimenta saldo. A loja só lê as etiquetas compradas no site para o rastreio automático (ver `Rastreio_Transportadoras.md`).
 
 Arquivos principais:
 

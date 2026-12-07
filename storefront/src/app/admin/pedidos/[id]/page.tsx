@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getAdminOrderDetail } from "@/lib/server/catalog";
+import { getTrackingSyncInfo } from "@/lib/server/shipment-tracking";
 import { OrderStatusActions } from "@/components/admin/OrderStatusActions";
 import { ShipmentActions } from "@/components/admin/ShipmentActions";
 import { OrderEmailResend, type EmailOption } from "@/components/admin/OrderEmailResend";
@@ -35,7 +36,7 @@ const card = "rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5";
 
 export default async function AdminOrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const detail = await getAdminOrderDetail(id);
+  const [detail, trackingSync] = await Promise.all([getAdminOrderDetail(id), getTrackingSyncInfo(id)]);
   if (!detail) notFound();
   const o = detail.order;
   const address = (o.shipping_address ?? {}) as Record<string, string | undefined>;
@@ -216,7 +217,7 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
         <div className={card}><h2 className="font-bold text-white">Tentativas de pagamento</h2><div className="mt-4 space-y-3">{detail.payments.length === 0 ? <p className="text-sm text-zinc-500">Nenhum pagamento registrado.</p> : detail.payments.map((p) => <div key={String(p.id)} className="rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-sm"><div className="flex justify-between gap-3"><span className="text-zinc-300">{paymentLabel(p.method, p.method_id)}{Number(p.installments) > 1 ? ` · ${String(p.installments)}x` : ""} · <span className={PAYMENT_STATUS[String(p.status)]?.cls}>{PAYMENT_STATUS[String(p.status)]?.label ?? String(p.status)}</span></span><strong className="font-mono text-white">{brl(Number(p.amount))}</strong></div><p className="mt-1 text-xs text-zinc-500">{String(p.provider ?? "—")}{p.provider_ref ? ` · ref. ${String(p.provider_ref)}` : ""} · criado {when(String(p.created_at))}{p.paid_at ? ` · pago ${when(String(p.paid_at))}` : ""}{p.status_detail ? ` · ${String(p.status_detail)}` : ""}</p></div>)}</div></div>
         <div className={card}><h2 className="font-bold text-white">Envios</h2><div className="mt-4 space-y-3">{detail.shipments.length === 0 ? <p className="text-sm text-zinc-500">Nenhum envio registrado.</p> : detail.shipments.map((s) => <div key={String(s.id)} className="rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-sm"><p className="font-semibold text-white">{String(s.carrier ?? "Transportadora não definida")} · {SHIPMENT_STATUS[String(s.status)] ?? String(s.status)}</p><p className="mt-1 text-xs text-zinc-500">Serviço: {String(s.service ?? "—")} · Rastreio: {String(s.tracking_code ?? "—")}</p></div>)}</div></div>
       </section>
-      <ShipmentActions orderId={id} shipment={(detail.shipments[0] as { status?: unknown; carrier?: unknown; service?: unknown; tracking_code?: unknown } | undefined) ?? null} />
+      <ShipmentActions orderId={id} shipment={(detail.shipments[0] as { status?: unknown; carrier?: unknown; service?: unknown; tracking_code?: unknown } | undefined) ?? null} sync={trackingSync} />
     </div>
   );
 }

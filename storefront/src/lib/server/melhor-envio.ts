@@ -21,8 +21,11 @@ export const ME_BASE: Record<MeEnvironment, string> = {
   production: "https://melhorenvio.com.br",
 };
 
-/** Escopos pedidos no OAuth: só cotação e leitura da conta (nada de comprar ou gerar etiquetas). */
-export const ME_SCOPES = "shipping-calculate users-read";
+/**
+ * Escopos pedidos no OAuth: cotação, leitura da conta e leitura de etiquetas para o rastreio (busca pelo código e
+ * status). Nada de comprar ou gerar etiquetas. Contas conectadas antes do rastreio precisam reconectar.
+ */
+export const ME_SCOPES = "shipping-calculate users-read orders-read shipping-tracking";
 
 type Sealed = { sealed: string; hint: string; updatedAt: string };
 

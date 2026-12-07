@@ -141,6 +141,10 @@ export default async function MyOrderPage({ params }: { params: Promise<{ numero
               !closed && step < 4 && <p className="mt-4 rounded-xl border border-dashed border-zinc-700 p-4 text-sm text-zinc-500">O código de rastreio aparece aqui assim que o pedido for postado. Você também recebe por e-mail.</p>
             )}
 
+            {shipment?.syncedAt && !shipment.deliveredAt && (
+              <p className="mt-3 text-xs text-zinc-500">Status atualizado automaticamente pela transportadora · {when(shipment.syncedAt)}</p>
+            )}
+
             {shipment && shipment.events.length > 0 && (
               <ol className="mt-5 space-y-3 border-l border-zinc-800 pl-4">
                 {shipment.events.map((e, i) => (
