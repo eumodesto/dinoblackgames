@@ -17,6 +17,7 @@ import {
 import { isValidCep, onlyDigits } from "@/lib/shipping";
 import { readSavedCep } from "@/components/shipping/ShippingEstimator";
 import { PaymentBrick } from "./PaymentBrick";
+import { documentType, maskDocument } from "@/lib/document";
 
 type Config = { ready: boolean; db: boolean; payments: boolean; mode: "simulated" | "live"; publicKey: string; maxInstallments: number; methods: Record<PayMethod, boolean> };
 
@@ -124,6 +125,9 @@ export function CheckoutView({ account }: { account: CheckoutAccount }) {
   const [couponInput, setCouponInput] = useState("");
   const [coupon, setCoupon] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PayMethod>("pix");
+  // O formulário de Pix do Mercado Pago só pede e-mail; o CPF/CNPJ exigido no Pix é pedido aqui.
+  const [payerDoc, setPayerDoc] = useState("");
+  const [payerDocTouched, setPayerDocTouched] = useState(false);
   const [terms, setTerms] = useState(false);
   const [marketing, setMarketing] = useState(false);
   const [touched, setTouched] = useState(false);
@@ -413,7 +417,21 @@ export function CheckoutView({ account }: { account: CheckoutAccount }) {
     async (formData: Record<string, unknown>) => {
       if (!order) throw new Error("sem pedido");
       setPayError("");
-      const r = await api<PayResponse>("/api/checkout/pay", { method: "POST", body: JSON.stringify({ number: order.number, token: order.token, formData }) });
+      let data = formData;
+      const brickPayer = (formData.payer ?? {}) as Record<string, unknown>;
+      const brickDoc = (brickPayer.identification ?? {}) as Record<string, unknown>;
+      if (!brickDoc.number && formData.payment_method_id === "pix") {
+        const type = documentType(payerDoc);
+        if (!type) {
+          setPayerDocTouched(true);
+          const msg = "Informe um CPF ou CNPJ válido para pagar com Pix.";
+          setPayError(msg);
+          document.getElementById("payer-doc")?.focus();
+          throw new Error(msg);
+        }
+        data = { ...formData, payer: { ...brickPayer, identification: { type, number: payerDoc.replace(/\D/g, "") } } };
+      }
+      const r = await api<PayResponse>("/api/checkout/pay", { method: "POST", body: JSON.stringify({ number: order.number, token: order.token, formData: data }) });
       if (!r.ok) {
         const msg = r.data.error ?? "Não foi possível processar o pagamento.";
         setPayError(msg);
@@ -434,7 +452,7 @@ export function CheckoutView({ account }: { account: CheckoutAccount }) {
       }
       router.push(`/checkout/confirmacao/${order.number}?t=${order.token}`);
     },
-    [order, clear, forgetOrder, router],
+    [order, payerDoc, clear, forgetOrder, router],
   );
 
   // ---- telas de estado
@@ -736,6 +754,29 @@ export function CheckoutView({ account }: { account: CheckoutAccount }) {
                         Escolha no formulário do cartão em quantas parcelas deseja pagar. O máximo permitido para este pedido é <strong>{order?.maxInstallments ?? cfg.maxInstallments}x</strong>.
                       </p>
                     )}
+                    {paymentMethod === "pix" && (() => {
+                      const invalid = payerDocTouched && !documentType(payerDoc);
+                      return (
+                        <div>
+                          <label htmlFor="payer-doc" className="mb-1.5 block text-sm font-bold text-gray-900 dark:text-white">CPF ou CNPJ de quem paga</label>
+                          <input
+                            id="payer-doc"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            placeholder="000.000.000-00"
+                            value={payerDoc}
+                            onChange={(e) => { setPayerDoc(maskDocument(e.target.value)); if (payError) setPayError(""); }}
+                            onBlur={() => payerDoc && setPayerDocTouched(true)}
+                            aria-invalid={invalid}
+                            aria-describedby="payer-doc-hint"
+                            className={inputClass(invalid)}
+                          />
+                          <p id="payer-doc-hint" className={`mt-1.5 text-xs ${invalid ? "font-semibold text-dino-red" : "text-gray-500 dark:text-zinc-400"}`}>
+                            {invalid ? "CPF ou CNPJ inválido. Confira os números." : "Exigido pelo Mercado Pago para gerar o código Pix."}
+                          </p>
+                        </div>
+                      );
+                    })()}
                     <PaymentBrick method={paymentMethod} publicKey={cfg.publicKey} amount={order?.total ?? total} email={customer.email} maxInstallments={order?.maxInstallments ?? cfg.maxInstallments} onSubmit={pay} />
                   </div>
                 ) : (

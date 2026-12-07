@@ -1,5 +1,6 @@
 import "server-only";
 import { isValidCep, onlyDigits } from "@/lib/shipping";
+import { documentType } from "@/lib/document";
 import {
   ORDER_PAY_WINDOW_MINUTES,
   type AddressInput,
@@ -354,8 +355,10 @@ function buildMpBody(order: OrderRow, items: { name: string; qty: number; unitPr
     first_name: first,
     last_name: rest.join(" ") || first,
   };
-  if ((idType === "CPF" && idNumber.length === 11) || (idType === "CNPJ" && idNumber.length === 14)) {
-    payer.identification = { type: idType, number: idNumber };
+  // O tipo sai dos próprios dígitos (e só vale se os verificadores fecham); o informado pelo navegador é só uma dica.
+  const validType = documentType(idNumber);
+  if (validType && (!idType || idType === validType)) {
+    payer.identification = { type: validType, number: idNumber };
   } else if (isPix || isTicket) {
     throw new CheckoutError("Informe um CPF ou CNPJ válido para este meio de pagamento.");
   }
