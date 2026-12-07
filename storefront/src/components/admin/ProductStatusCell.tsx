@@ -4,10 +4,10 @@ import { useState } from "react";
 import { Toggle } from "@/components/ui/liquid-toggle";
 
 const BADGE: Record<string, { label: string; cls: string }> = {
-  published: { label: "Publicado", cls: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30" },
-  draft: { label: "Rascunho", cls: "bg-zinc-500/10 text-zinc-400 border-zinc-500/30" },
-  archived: { label: "Arquivado", cls: "bg-amber-500/10 text-amber-400 border-amber-500/30" },
-  scheduled: { label: "Agendado", cls: "bg-blue-500/10 text-blue-400 border-blue-500/30" },
+  published: { label: "Publicado", cls: "text-emerald-400" },
+  draft: { label: "Rascunho", cls: "text-zinc-400" },
+  archived: { label: "Arquivado", cls: "text-amber-400" },
+  scheduled: { label: "Agendado", cls: "text-blue-400" },
 };
 
 /** Status do produto com o botão que liga/desliga a exibição na loja (publicado ⇄ rascunho). */
@@ -36,12 +36,13 @@ export function ProductStatusCell({ id, name, status: initial }: { id: string; n
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <Toggle size="sm" checked={status === "published"} onCheckedChange={change} disabled={busy} variant="success" label={`${status === "published" ? "Ocultar da loja" : "Exibir na loja"}: ${name}`} />
-      <div className="min-w-0">
-        <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-bold ${badge.cls}`}>{badge.label}</span>
-        {error && <p role="alert" className="mt-1 text-[11px] font-semibold text-red-300">{error}</p>}
+    <div className="min-w-0">
+      <div className="flex items-center gap-1.5 whitespace-nowrap">
+        <Toggle size="sm" checked={status === "published"} onCheckedChange={change} disabled={busy} variant="success" label={`${status === "published" ? "Ocultar da loja" : "Exibir na loja"}: ${name}`} />
+        {/* Texto curto ao lado do botão; em telas pequenas, publicado/rascunho já se lê pelo botão e só os outros estados aparecem. */}
+        <span className={`text-[11px] font-bold ${badge.cls} ${status === "published" || status === "draft" ? "max-sm:sr-only" : ""}`}>{badge.label}</span>
       </div>
+      {error && <p role="alert" className="mt-1 max-w-[160px] text-[11px] font-semibold leading-4 text-red-300">{error}</p>}
     </div>
   );
 }

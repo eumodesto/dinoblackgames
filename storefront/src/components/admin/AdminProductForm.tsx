@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CircleDollarSign, Eye, FileText, Image as ImageIcon, Layers, Save, Settings2, Sparkles, Truck, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleDollarSign, FileText, GripVertical, Image as ImageIcon, ImagePlus, Images, Layers, Link2, Save, Settings2, Sparkles, Star, Trash2, Truck, type LucideIcon } from "lucide-react";
 import { AdminSelect } from "./AdminSelect";
 import { MediaPicker } from "./MediaPicker";
 import { RichTextEditor } from "./RichTextEditor";
@@ -60,6 +60,57 @@ export function AdminProductForm({ productId }: { productId?: string }) {
   const [faq, setFaq] = useState<{ q: string; a: string }[]>([]);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [panel, setPanel] = useState<PanelKey>("geral");
+  // A barra do produto gruda colada ao cabeçalho do painel, que muda de altura (2 linhas no celular).
+  // Enquanto está no fluxo, fica separada; presa, as duas viram um bloco só (data-docked nas duas).
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const top = document.querySelector<HTMLElement>(".gd-top");
+    if (!top) return;
+    const root = document.documentElement;
+    const dock = document.querySelector<HTMLElement>(".gd-dock-bottom");
+    let stickyTop = 0;
+    let frame = 0;
+    const dockState = () => {
+      frame = 0;
+      // Lido na hora: no modo estrito o efeito pode rodar antes de o ref ser religado.
+      const bar = toolbarRef.current;
+      if (!bar) return;
+      const docked = bar.getBoundingClientRect().top <= stickyTop + 0.5;
+      // Presa, a barra se alarga até as bordas do cabeçalho (medidas a partir da coluna do formulário, que não muda).
+      const column = bar.parentElement?.getBoundingClientRect();
+      const head = top.getBoundingClientRect();
+      if (column) {
+        bar.style.setProperty("--pf-dock-start", `${Math.max(0, column.left - head.left)}px`);
+        bar.style.setProperty("--pf-dock-end", `${Math.max(0, head.right - column.right)}px`);
+      }
+      bar.toggleAttribute("data-docked", docked);
+      top.toggleAttribute("data-docked", docked);
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(dockState); };
+    const place = () => {
+      // 1px de sobreposição: a borda de cima da barra some sob a borda de baixo do cabeçalho.
+      stickyTop = (parseFloat(getComputedStyle(top).top) || 0) + top.offsetHeight - 1;
+      root.style.setProperty("--pf-sticky-top", `${stickyTop}px`);
+      // No celular a navegação de baixo é fixa na tela: o Salvar fica logo acima dela.
+      const fixedDock = dock && getComputedStyle(dock).position === "fixed" ? window.innerHeight - dock.getBoundingClientRect().top + 10 : 16;
+      root.style.setProperty("--pf-savebar-bottom", `${Math.round(fixedDock)}px`);
+      dockState();
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(top);
+    if (dock) watch.observe(dock);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    return () => {
+      watch.disconnect();
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      if (frame) cancelAnimationFrame(frame);
+      top.removeAttribute("data-docked");
+      root.style.removeProperty("--pf-sticky-top"); root.style.removeProperty("--pf-savebar-bottom");
+    };
+  }, []);
   // Galeria por cor (migration 22): opção que comanda as fotos ("" = automático/Cor, "-" = nenhuma) e a aba aberta.
   const [mediaOptions, setMediaOptions] = useState(false);
   const [imageOption, setImageOption] = useState("");
@@ -341,8 +392,6 @@ export function AdminProductForm({ productId }: { productId?: string }) {
     { key: "descricao", label: "Descrição", icon: FileText },
     { key: "destaques", label: "Destaques", icon: Sparkles },
   ];
-  const STATUS_TONE: Record<string, string> = { published: "teal", scheduled: "ochre", draft: "", archived: "coral" };
-  const STATUS_LABEL: Record<string, string> = { published: "Publicado", scheduled: "Agendado", draft: "Rascunho", archived: "Arquivado" };
 
   return <form onSubmit={submit} className="space-y-4"
     onInvalidCapture={(e) => {
@@ -353,17 +402,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
     }}>
     <ProductPreview open={previewOpen} onOpenChange={setPreviewOpen} product={previewProduct} />
 
-    <div className="pf-toolbar">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <strong className="truncate text-sm text-white">{form.name?.trim() || (productId ? "Produto sem nome" : "Novo produto")}</strong>
-        <span className="gd-status" data-state={STATUS_TONE[form.status] || undefined}><i aria-hidden="true" />{STATUS_LABEL[form.status] ?? form.status}</span>
-        {form.visibility === "hidden" && <span className="gd-status"><i aria-hidden="true" />Oculto</span>}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="gd-secondary" onClick={() => setPreviewOpen(true)} aria-haspopup="dialog"><Eye aria-hidden="true" />Pré-visualizar</button>
-        <button type="button" className="gd-secondary" onClick={() => router.back()}>Cancelar</button>
-        <button type="submit" className="gd-primary" disabled={saving || uploading}><Save aria-hidden="true" />{saving ? "Salvando..." : productId ? "Salvar alterações" : "Criar produto"}</button>
-      </div>
+    <div ref={toolbarRef} className="pf-toolbar">
       <nav className="gd-tabs pf-tabs" role="tablist" aria-label="Seções do produto">
         {tabs.map(({ key, label: text, icon: Icon, count }) => (
           <button key={key} type="button" role="tab" id={`pf-tab-${key}`} aria-controls={`pf-panel-${key}`} aria-selected={panel === key} onClick={() => setPanel(key)}>
@@ -372,7 +411,6 @@ export function AdminProductForm({ productId }: { productId?: string }) {
         ))}
       </nav>
     </div>
-    {message && <p role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">{message}</p>}
 
     <TabPanel id="geral" current={panel}>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
@@ -414,10 +452,10 @@ export function AdminProductForm({ productId }: { productId?: string }) {
     <TabPanel id="imagens" current={panel}>
       <Section title="Imagens" help="A primeira é a capa. Arraste para ordenar; as imagens viram WebP otimizado automaticamente.">
       {mediaOptions && photoAxis.choices.length > 0 && (
-        <div className="grid gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
+        <div className="grid gap-2.5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className={label}>Fotos por</span>
-            <div className="w-full max-w-[260px]"><AdminSelect
+            <div className="w-full max-w-[240px]"><AdminSelect
               value={imageOption}
               onValueChange={(v) => { setImageOption(v); setPhotoTab("all"); }}
               aria-label="Opção que comanda as fotos"
@@ -427,7 +465,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
                 { value: "-", label: "Nenhuma (galeria única)" },
               ]}
             /></div>
-            <p className="text-[11px] leading-4 text-zinc-500">{photoAxis.id ? `Cada ${photoAxis.name.toLowerCase()} tem as próprias fotos; as compartilhadas aparecem em todas, depois das fotos da escolhida.` : "Todas as fotos aparecem para qualquer escolha."}</p>
+            <p className="min-w-[220px] flex-1 text-[11px] leading-4 text-zinc-500">{photoAxis.id ? `Cada ${photoAxis.name.toLowerCase()} tem as próprias fotos; as compartilhadas aparecem em todas.` : "Todas as fotos aparecem para qualquer escolha."}</p>
           </div>
           {photoAxis.id && (
             <div role="tablist" aria-label={`Fotos por ${photoAxis.name}`} className="flex flex-wrap gap-1.5">
@@ -439,61 +477,69 @@ export function AdminProductForm({ productId }: { productId?: string }) {
                 const empty = t.key !== "all" && t.key !== "shared" && t.count === 0;
                 return (
                   <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setPhotoTab(t.key)} title={empty ? `${t.text}: ainda sem fotos` : undefined}
-                    className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition ${tab === t.key ? "border-dino-red bg-dino-red text-white" : "border-zinc-700 text-zinc-300 hover:border-zinc-500 hover:text-white"}`}>
-                    {t.swatch && <span aria-hidden className="h-3.5 w-3.5 rounded-full border border-white/30" style={{ background: t.swatch }} />}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${tab === t.key ? "bg-dino-red text-white" : "bg-zinc-800/70 text-zinc-300 hover:bg-zinc-700 hover:text-white"}`}>
+                    {t.swatch && <span aria-hidden className="h-3 w-3 rounded-full border border-white/30" style={{ background: t.swatch }} />}
                     {t.text}
-                    <span className={`rounded-full px-1.5 text-[10px] ${empty ? "bg-amber-400/20 text-amber-300" : tab === t.key ? "bg-white/20" : "bg-zinc-800 text-zinc-400"}`}>{empty ? "sem fotos" : t.count}</span>
+                    <span className={`text-[10px] ${empty ? "text-amber-300" : tab === t.key ? "text-white/80" : "text-zinc-500"}`}>{empty ? "sem fotos" : t.count}</span>
                   </button>
                 );
               })}
             </div>
           )}
-          {tabValue && <p className="text-[11px] text-zinc-400">Fotos enviadas, coladas ou escolhidas da galeria agora entram em <strong className="text-white">{tabValue}</strong>. A primeira foto de {tabValue} é a capa dessa {photoAxis.name.toLowerCase()} na loja e no carrinho.</p>}
+          {tabValue && <p className="text-[11px] text-zinc-400">Novas fotos entram em <strong className="text-white">{tabValue}</strong>; a primeira delas é a capa dessa {photoAxis.name.toLowerCase()}.</p>}
         </div>
       )}
-      {media.length > 0 && <ul ref={galleryRef} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
-        {media.map((m, i) => !showsPhoto(m) ? null : <li key={`${m.url}-${i}`} {...imgDragProps(i)} className={`min-w-0 rounded-xl border bg-zinc-950 p-2 transition ${i === 0 ? "border-dino-red/50" : "cursor-grab select-none border-zinc-800 active:cursor-grabbing"} ${imgDrag === i ? "scale-[0.97] !border-dino-red opacity-70" : ""}`}>
-          <div className="relative aspect-square overflow-hidden rounded-lg bg-zinc-900">
+      <ul ref={galleryRef} className="pf-gallery">
+        {media.map((m, i) => !showsPhoto(m) ? null : <li key={`${m.url}-${i}`} {...imgDragProps(i)} className={`pf-photo ${i === 0 ? "is-cover" : "cursor-grab select-none active:cursor-grabbing"} ${imgDrag === i ? "is-dragging" : ""}`}>
+          <div className="pf-photo-frame">
             {/* eslint-disable-next-line @next/next/no-img-element -- pré-visualização no admin */}
-            <img src={m.url} alt={m.alt} draggable={false} className="pointer-events-none h-full w-full object-contain" />
-            {i === 0 && <span className="absolute left-1.5 top-1.5 rounded-full bg-dino-red px-2 py-0.5 text-[10px] font-black text-white">CAPA</span>}
+            <img src={m.url} alt={m.alt} draggable={false} />
+            {i === 0 && <span className="pf-photo-badge">Capa</span>}
             {i > 0 && (
-              <button type="button" data-mgrip aria-label={`Arrastar imagem ${i + 1} para mudar a ordem`} title="Arraste para mudar a ordem"
-                className="absolute right-1.5 top-1.5 grid h-7 w-7 cursor-grab touch-none place-items-center rounded-full bg-black/60 text-white/90 backdrop-blur active:cursor-grabbing">
-                <svg aria-hidden viewBox="0 0 10 16" className="h-3.5 w-2.5" fill="currentColor"><circle cx="3" cy="3" r="1.3" /><circle cx="7" cy="3" r="1.3" /><circle cx="3" cy="8" r="1.3" /><circle cx="7" cy="8" r="1.3" /><circle cx="3" cy="13" r="1.3" /><circle cx="7" cy="13" r="1.3" /></svg>
+              <button type="button" data-mgrip className="pf-photo-grip" aria-label={`Arrastar imagem ${i + 1} para mudar a ordem`} title="Arraste para mudar a ordem">
+                <GripVertical aria-hidden="true" />
               </button>
             )}
+            <div className="pf-photo-actions">
+              <button type="button" disabled={i <= 1} onClick={() => move(i, i - 1)} aria-label="Mover para antes" title="Mover para antes"><ChevronLeft aria-hidden="true" /></button>
+              <button type="button" disabled={i === 0} onClick={() => move(i, 0)} aria-label="Usar como capa" title="Usar como capa"><Star aria-hidden="true" /></button>
+              <button type="button" disabled={i === 0 || i === media.length - 1} onClick={() => move(i, i + 1)} aria-label="Mover para depois" title="Mover para depois"><ChevronRight aria-hidden="true" /></button>
+              <button type="button" className="is-danger" onClick={() => setMedia((c) => c.filter((_, j) => j !== i))} aria-label="Remover imagem" title="Remover imagem"><Trash2 aria-hidden="true" /></button>
+            </div>
           </div>
           {photoAxis.id && (
-            <select aria-label={`${photoAxis.name} da imagem ${i + 1}`} className={`${cell} mt-2 text-xs`} value={ownsPhoto(m) ? m.optionValue : ""}
+            <select aria-label={`${photoAxis.name} da imagem ${i + 1}`} className="pf-soft" value={ownsPhoto(m) ? m.optionValue : ""}
               onChange={(e) => setMedia((c) => c.map((x, j) => (j === i ? { ...x, optionValue: e.target.value || undefined } : x)))}>
               <option value="">Todas (compartilhada)</option>
               {photoValues.map((v) => <option key={v} value={v}>{v}</option>)}
             </select>
           )}
-          <input aria-label={`Texto alternativo da imagem ${i + 1}`} className={`${cell} mt-2 text-xs`} value={m.alt} placeholder="Texto alternativo" onChange={(e) => setMedia((c) => c.map((x, j) => (j === i ? { ...x, alt: e.target.value } : x)))} />
-          <div className="mt-2 grid grid-cols-[1fr_1.6fr_1fr_1fr] gap-1">
-            <button type="button" className={`${ghost} !px-0`} disabled={i <= 1} onClick={() => move(i, i - 1)} aria-label="Mover para antes">◀</button>
-            <button type="button" className={`${ghost} !px-1`} disabled={i === 0} onClick={() => move(i, 0)}>Capa</button>
-            <button type="button" className={`${ghost} !px-0`} disabled={i === 0 || i === media.length - 1} onClick={() => move(i, i + 1)} aria-label="Mover para depois">▶</button>
-            <button type="button" className={`${ghost} !px-0 hover:!border-red-500 hover:!text-red-400`} onClick={() => setMedia((c) => c.filter((_, j) => j !== i))} aria-label="Remover imagem">✕</button>
-          </div>
+          <input aria-label={`Texto alternativo da imagem ${i + 1}`} className="pf-soft" value={m.alt} placeholder="Texto alternativo" onChange={(e) => setMedia((c) => c.map((x, j) => (j === i ? { ...x, alt: e.target.value } : x)))} />
         </li>)}
-      </ul>}
-      <div
-        onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => { e.preventDefault(); setDragging(false); upload(e.dataTransfer.files); }}
-        className={`grid place-items-center gap-1 rounded-xl border-2 border-dashed px-4 py-6 text-center text-sm transition ${dragging ? "border-dino-red bg-dino-red/10 text-white" : "border-zinc-700 text-zinc-400"}`}
-      >
-        <span>{uploading ? "Enviando..." : `Arraste as imagens aqui ou use o botão abaixo (JPG, PNG, WebP · até 4 MB cada)${tabValue ? ` · entram em ${tabValue}` : ""}`}</span>
-      </div>
-      <div className="flex flex-wrap items-end gap-3">
+        <li className="pf-photo">
+          <div
+            role="button" tabIndex={0} aria-label="Enviar imagens"
+            onClick={() => !uploading && fileRef.current?.click()}
+            onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && !uploading) { e.preventDefault(); fileRef.current?.click(); } }}
+            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => { e.preventDefault(); setDragging(false); upload(e.dataTransfer.files); }}
+            className={`pf-drop ${dragging ? "is-over" : ""}`}
+          >
+            <ImagePlus aria-hidden="true" />
+            <strong>{uploading ? "Enviando..." : "Enviar imagens"}</strong>
+            <span>Clique ou arraste · JPG, PNG, WebP até 4 MB{tabValue ? ` · em ${tabValue}` : ""}</span>
+          </div>
+        </li>
+      </ul>
+      <div className="flex flex-wrap items-center gap-2">
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => upload(e.target.files)} />
-        <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()} className="h-11 rounded-xl bg-dino-red px-5 text-sm font-bold text-white disabled:opacity-50">{uploading ? "Enviando..." : "Enviar imagens"}</button>
-        <label className="min-w-[240px] flex-1"><span className={label}>ou cole o link de uma imagem</span><input className={input} value={urlDraft} placeholder="https://..." onChange={(e) => setUrlDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addUrl(); } }} /></label>
-        <button type="button" className={`${ghost} h-11`} onClick={addUrl}>Adicionar link</button>
-        <button type="button" className={`${ghost} h-11`} onClick={() => setPicking(true)}>Escolher da galeria</button>
+        <div className="pf-inline-field min-w-[260px] flex-1">
+          <Link2 aria-hidden="true" />
+          <input aria-label="Link de uma imagem" value={urlDraft} placeholder="Ou cole o link de uma imagem (https://...)" onChange={(e) => setUrlDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addUrl(); } }} />
+          <button type="button" onClick={addUrl} disabled={!urlDraft.trim()}>Adicionar</button>
+        </div>
+        <button type="button" className="gd-secondary" onClick={() => setPicking(true)}><Images aria-hidden="true" />Escolher da galeria</button>
       </div>
       <MediaPicker
         multiple
@@ -604,6 +650,14 @@ export function AdminProductForm({ productId }: { productId?: string }) {
     <TabPanel id="destaques" current={panel}>
       <ProductHighlightsSection value={highlights} onChange={setHighlights} usage={usage} published={form.status === "published"} />
     </TabPanel>
+
+    {/* Salvar fica preso ao rodapé da tela enquanto o formulário rola. */}
+    <div className="pf-savebar">
+      <div className="pf-savebar-inner">
+        {message && <p role="alert" className="pf-savebar-error">{message}</p>}
+        <button type="submit" className="gd-primary" disabled={saving || uploading}><Save aria-hidden="true" />{saving ? "Salvando..." : productId ? "Salvar alterações" : "Criar produto"}</button>
+      </div>
+    </div>
   </form>;
 }
 

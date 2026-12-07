@@ -532,24 +532,115 @@
 }
 .gd-tabs :is(a[aria-current="page"], button[aria-selected="true"]) .gd-tab-count { background: rgb(255 255 255 / 22%); color: var(--gd-primary-ink); }
 
-/* Formulário em abas (produto): barra fixa com nome, status, ações e abas; blocos com cabeçalho. */
+/* Formulário em abas (produto): barra fixa de uma linha (abas + ações) e blocos sem moldura (o painel já é a moldura). */
+/* Gruda logo abaixo do cabeçalho do painel (--pf-sticky-top é medido no formulário; o padrão cobre o desktop). */
 .pf-toolbar {
-  position: sticky; inset-block-start: 8px; z-index: 30;
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 12px; padding: 10px 12px;
-  border: 1px solid var(--gd-rim); border-radius: 22px; background: var(--gd-card);
-  backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3);
-  box-shadow: 0 12px 30px -18px rgb(var(--gd-dark-shadow) / 60%);
+  position: sticky; inset-block-start: var(--pf-sticky-top, 69px); z-index: 40;
+  display: flex; align-items: center; gap: 8px; padding: 5px;
+  border: 1px solid var(--gd-rim); border-radius: 999px; background: var(--gd-surface);
+  box-shadow: 0 14px 32px -20px rgb(var(--gd-dark-shadow) / 70%);
+  transition: border-radius .2s ease, box-shadow .2s ease, padding .2s ease, margin .2s ease;
 }
-.pf-toolbar .pf-tabs { grid-column: 1 / -1; inline-size: 100%; }
-@media (max-width: 720px) { .pf-toolbar { grid-template-columns: 1fr; } }
-.pf-section { border: 1px solid var(--gd-line); border-radius: 18px; background: var(--gd-surface); }
-.pf-section-head {
-  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 14px;
-  padding: 12px 18px; border-block-end: 1px solid var(--gd-line);
+.pf-toolbar .pf-tabs { flex: 1 1 auto; min-inline-size: 0; inline-size: auto; border: 0; background: transparent; box-shadow: none; padding: 0; gap: 2px; }
+.pf-toolbar .pf-tabs button { min-block-size: 36px; padding: 0 13px; }
+.pf-toolbar .pf-tabs button { flex: 1 0 auto; justify-content: center; }
+/* Presa: cabeçalho e barra viram um bloco só. A barra se alarga até as bordas do cabeçalho
+   (--pf-dock-start/end, medidos no formulário), ganha o mesmo vidro e perde a divisa; as abas ficam embaixo. */
+.gd-top { transition: border-radius .2s ease, box-shadow .2s ease; }
+/* Raio de cima explícito: com 999px e o de baixo zerado, o navegador escala o canto para a altura toda (60px). */
+.gd-top[data-docked] {
+  border-radius: 30px 30px 0 0; border-block-end-color: transparent;
+  background: linear-gradient(180deg, var(--gd-gloss), transparent 45%), color-mix(in srgb, var(--gd-surface) 90%, transparent);
+  box-shadow: inset 1px 1px 1px var(--gd-edge-light), inset -1px 0 1px var(--gd-edge-shade);
 }
-.pf-section-head h2 { margin: 0; font-size: 13.5px; font-weight: 810; letter-spacing: -.02em; color: var(--gd-ink); }
-.pf-section-head p { margin: 2px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--gd-muted); }
-.pf-section-body { display: grid; gap: 14px; padding: 16px 18px 18px; }
+.pf-toolbar[data-docked] {
+  margin-inline: calc(-1 * var(--pf-dock-start, 0px)) calc(-1 * var(--pf-dock-end, 0px));
+  padding: 0 9px 8px 13px;
+  border-block-start-color: transparent; border-radius: 0 0 30px 30px;
+  background: linear-gradient(0deg, var(--gd-gloss), transparent 55%), color-mix(in srgb, var(--gd-surface) 90%, transparent);
+  box-shadow: inset 1px 0 1px var(--gd-edge-light), inset -1px -1px 1px var(--gd-edge-shade), 0 14px 26px -16px rgb(var(--gd-dark-shadow) / 60%);
+  backdrop-filter: blur(15px) saturate(1.35); -webkit-backdrop-filter: blur(15px) saturate(1.35);
+}
+@media (max-width: 720px) {
+  .pf-toolbar { border-radius: 18px; }
+  .pf-toolbar[data-docked] { border-radius: 0 0 21px 21px; padding: 0 7px 7px; }
+}
+@media (max-width: 760px) { .gd-top[data-docked] { border-radius: 21px 21px 0 0; } }
+
+/* Salvar: preso ao rodapé da tela enquanto o formulário rola; à direita (no celular, à esquerda do botão "Prévia"). */
+.pf-savebar { position: sticky; inset-block-end: var(--pf-savebar-bottom, 16px); z-index: 40; display: flex; justify-content: flex-end; margin-block-start: 8px; pointer-events: none; }
+.pf-savebar-inner {
+  display: flex; align-items: center; gap: 12px; max-inline-size: 100%; padding: 6px; pointer-events: auto;
+  border: 1px solid var(--gd-rim); border-radius: 999px; background: var(--gd-surface);
+  box-shadow: 0 16px 36px -14px rgb(var(--gd-dark-shadow) / 75%);
+}
+.pf-savebar-inner .gd-primary { min-block-size: 42px; padding-inline: 20px; font-size: 12.5px; }
+.pf-savebar-error { margin: 0; padding-inline-start: 12px; font-size: 12px; font-weight: 700; color: #f87171; }
+@media (max-width: 720px) {
+  .pf-savebar { justify-content: flex-start; }
+  .pf-savebar-inner { border-radius: 18px; }
+}
+
+/* Bloco: título e ajuda, conteúdo abaixo; separação por espaço, sem bordas. */
+.pf-section { min-inline-size: 0; }
+.pf-section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 8px 14px; margin-block-end: 14px; }
+.pf-section-head h2 { margin: 0; font-size: 15px; font-weight: 820; letter-spacing: -.02em; color: var(--gd-ink); }
+.pf-section-head p { margin: 3px 0 0; font-size: 12px; line-height: 1.45; color: var(--gd-muted); }
+.pf-section-body { display: grid; gap: 16px; }
+[data-panel] { padding-block: 8px 4px; }
+[data-panel] .grid:has(> .pf-section) { row-gap: 36px; column-gap: 40px; }
+
+/* Galeria do produto: fotos sem moldura, ações sobre a foto, último item é a área de envio. */
+.pf-gallery { display: grid; gap: 18px 16px; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); margin: 0; padding: 0; list-style: none; }
+.pf-photo { display: grid; align-content: start; gap: 6px; min-inline-size: 0; transition: opacity .15s ease, transform .15s ease; }
+.pf-photo.is-dragging { opacity: .6; transform: scale(.97); }
+.pf-photo-frame { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: 14px; background: var(--gd-inner); }
+.pf-photo.is-cover .pf-photo-frame { box-shadow: 0 0 0 2px var(--dino-red); }
+.pf-photo-frame img { inline-size: 100%; block-size: 100%; object-fit: contain; pointer-events: none; }
+.pf-photo-badge {
+  position: absolute; inset: 8px auto auto 8px; padding: 2px 8px; border-radius: 999px;
+  background: var(--dino-red); color: #fff; font-size: 10px; font-weight: 850; letter-spacing: .04em; text-transform: uppercase;
+}
+.pf-photo-grip {
+  position: absolute; inset: 6px 6px auto auto; display: grid; place-items: center; inline-size: 28px; block-size: 28px; border: 0; border-radius: 999px;
+  background: rgb(0 0 0 / 55%); color: #fff; cursor: grab; touch-action: none; backdrop-filter: blur(6px);
+}
+.pf-photo-grip svg { inline-size: 15px; block-size: 15px; }
+.pf-photo-actions {
+  position: absolute; inset: auto 0 0 0; display: flex; justify-content: center; gap: 2px; padding: 18px 6px 6px;
+  background: linear-gradient(to top, rgb(0 0 0 / 70%), transparent); opacity: 0; transition: opacity .15s ease;
+}
+.pf-photo-frame:hover .pf-photo-actions, .pf-photo-frame:focus-within .pf-photo-actions { opacity: 1; }
+@media (hover: none) { .pf-photo-actions { opacity: 1; } }
+.pf-photo-actions button {
+  display: grid; place-items: center; inline-size: 30px; block-size: 30px; border: 0; border-radius: 999px;
+  background: transparent; color: #fff; cursor: pointer;
+}
+.pf-photo-actions button:hover:not(:disabled) { background: rgb(255 255 255 / 18%); }
+.pf-photo-actions button.is-danger:hover { background: var(--dino-red); }
+.pf-photo-actions button:disabled { opacity: .35; cursor: default; }
+.pf-photo-actions svg { inline-size: 15px; block-size: 15px; }
+.pf-soft {
+  inline-size: 100%; min-inline-size: 0; block-size: 32px; padding: 0 8px; border: 0; border-radius: 9px;
+  background: var(--gd-inner); color: var(--gd-ink); font-size: 11.5px; outline: none;
+}
+.pf-soft:focus { box-shadow: 0 0 0 2px var(--gd-focus); }
+.pf-soft::placeholder { color: var(--gd-muted); }
+.pf-drop {
+  display: grid; place-content: center; justify-items: center; gap: 4px; aspect-ratio: 1; padding: 12px; text-align: center;
+  border: 1.5px dashed var(--gd-rim); border-radius: 14px; color: var(--gd-muted); cursor: pointer; transition: border-color .15s ease, background-color .15s ease;
+}
+.pf-drop:hover, .pf-drop:focus-visible, .pf-drop.is-over { border-color: var(--dino-red); background: color-mix(in srgb, var(--dino-red) 8%, transparent); color: var(--gd-ink); outline: none; }
+.pf-drop svg { inline-size: 24px; block-size: 24px; margin-block-end: 4px; }
+.pf-drop strong { font-size: 12.5px; color: var(--gd-ink); }
+.pf-drop span { font-size: 10.5px; line-height: 1.4; }
+/* Campo com ícone e botão embutidos (ex.: colar link de imagem). */
+.pf-inline-field { display: flex; align-items: center; gap: 8px; block-size: 40px; padding: 0 4px 0 12px; border-radius: 999px; background: var(--gd-inner); }
+.pf-inline-field:focus-within { box-shadow: 0 0 0 2px var(--gd-focus); }
+.pf-inline-field > svg { inline-size: 15px; block-size: 15px; flex: none; color: var(--gd-muted); }
+.pf-inline-field input { flex: 1; min-inline-size: 0; border: 0; background: transparent; color: var(--gd-ink); font-size: 12.5px; outline: none; }
+.pf-inline-field button { flex: none; block-size: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--gd-raised); color: var(--gd-ink); font-size: 11.5px; font-weight: 790; cursor: pointer; }
+.pf-inline-field button:disabled { opacity: .45; cursor: default; }
 
 /* Cartões de métrica que levam à gestão */
 a.gd-metric { color: inherit; text-decoration: none; cursor: pointer; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
