@@ -36,7 +36,7 @@ function PaymentLines({ product }: { product: ProductCard }) {
       {featuredInstallments >= 2 && featuredAmount != null && (
         <p className="truncate text-dino-graphite/80">
           {freeInstallments >= 2 ? "até" : "ou"} {featuredInstallments}x de <span className="font-mono font-bold text-dino-green">{formatBRL(featuredAmount)}</span>
-          <span className="font-bold text-dino-red">{freeInstallments >= 2 || product.interestFree ? " s/ juros" : " c/ juros"}</span>
+          {(freeInstallments >= 2 || product.interestFree) && <span className="font-bold text-dino-red"> s/ juros</span>}
         </p>
       )}
     </div>

@@ -51,7 +51,8 @@ export function SiteHeader() {
             : ""
         }`}
       >
-        <div className="w-full px-3 pb-3 pt-3 lg:px-0 lg:pb-0 lg:pt-5">
+        {/* Mesmo espaço em cima e embaixo, no topo da página e presa ao rolar. */}
+        <div className="w-full px-3 py-3 lg:px-0 lg:py-3.5">
           <div className="container mx-auto flex items-center gap-3 lg:gap-6">
             <Link href="/" className="shrink-0">
               <Image

@@ -70,10 +70,8 @@ export function ShopProductCard({ product, priority = false }: { product: ShopIt
           )}
           {featuredInstallments >= 2 && featuredInstallment != null && (
             <p className="mt-1 text-[11px] leading-tight text-dino-graphite/80">
-              {freeInstallments >= 2 ? "até" : "ou"} <strong className="text-dino-green">{featuredInstallments}x de {formatBRL(featuredInstallment)}</strong>{" "}
-              <span className="font-bold text-dino-red">
-                {freeInstallments >= 2 || product.interestFree ? "sem juros" : "com juros"}
-              </span>
+              {freeInstallments >= 2 ? "até" : "ou"} <strong className="text-dino-green">{featuredInstallments}x de {formatBRL(featuredInstallment)}</strong>
+              {(freeInstallments >= 2 || product.interestFree) && <> <span className="font-bold text-dino-red">sem juros</span></>}
             </p>
           )}
         </div>

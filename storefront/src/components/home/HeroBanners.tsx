@@ -191,7 +191,7 @@ function DealPayment({ deal }: { deal: FlashDeal }) {
       {installments >= 2 && (
         <p className="text-white/60">
           ou {installments}x de <span className="font-mono text-white/90">{formatBRL(deal.installmentAmount ?? installmentValue(deal.price, installments))}</span>
-          {deal.interestFree === false ? " com juros" : <span className="text-emerald-400/90"> sem juros</span>}
+          {deal.interestFree !== false && <span className="text-emerald-400/90"> sem juros</span>}
         </p>
       )}
       {deal.interestFree === false && free >= 2 && <p className="font-semibold text-emerald-400/90">até {free}x sem juros</p>}
