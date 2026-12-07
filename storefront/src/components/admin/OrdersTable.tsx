@@ -75,7 +75,7 @@ export function OrdersTable({ rows }: { rows: OrderRowView[] }) {
   return (
     <div className="space-y-3">
       {(sel.size > 0 || result) && (
-        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-2xl border border-dino-red/40 bg-zinc-900/95 p-2.5 pl-4 shadow-xl shadow-black/40 backdrop-blur" role="region" aria-label="Edição em massa">
+        <div className="sticky top-[calc(var(--gd-sticky-top,69px)+58px)] z-20 flex flex-wrap items-center gap-2 rounded-2xl border border-dino-red/40 bg-zinc-900/95 p-2.5 pl-4 shadow-xl shadow-black/40 backdrop-blur" role="region" aria-label="Edição em massa">
           {sel.size > 0 ? (
             <>
               <span className="text-sm font-bold text-white">{sel.size} {sel.size === 1 ? "selecionado" : "selecionados"}</span>

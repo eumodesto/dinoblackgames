@@ -104,7 +104,7 @@ export function ProductsTable({ products, categories }: { products: ProductRow[]
       {error && <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm font-semibold text-red-300">{error}</p>}
 
       {chosen.length > 0 && (
-        <div className="sticky top-2 z-20 space-y-3">
+        <div className="sticky top-[calc(var(--gd-sticky-top,69px)+58px)] z-20 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dino-red/40 bg-zinc-900/95 px-4 py-3 shadow-xl backdrop-blur">
             <p className="text-sm font-bold text-white">{chosen.length} selecionado{chosen.length === 1 ? "" : "s"}{all && ids.length > 1 ? " (a página toda)" : ""}</p>
             <div className="flex flex-wrap items-center gap-2">
@@ -125,7 +125,7 @@ export function ProductsTable({ products, categories }: { products: ProductRow[]
       )}
 
       {toDelete && (
-        <div role="alertdialog" aria-labelledby="del-title" aria-describedby="del-text" className="sticky top-2 z-30 rounded-2xl border border-red-500/40 bg-zinc-900/95 p-4 shadow-xl backdrop-blur">
+        <div role="alertdialog" aria-labelledby="del-title" aria-describedby="del-text" className="sticky top-[calc(var(--gd-sticky-top,69px)+58px)] z-30 rounded-2xl border border-red-500/40 bg-zinc-900/95 p-4 shadow-xl backdrop-blur">
           <p id="del-title" className="text-sm font-bold text-white">{one ? `Excluir "${one.name}"?` : `Excluir ${toDelete.length} produtos?`}</p>
           <div id="del-text" className="mt-1 space-y-1 text-xs leading-5 text-zinc-400">
             {!check ? <p>Conferindo pedidos e kits…</p> : (

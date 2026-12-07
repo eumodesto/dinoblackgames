@@ -5,6 +5,7 @@ import { normalizeTags, parseSpecsText, parseVideoUrl, slugify } from "../catalo
 import { applyProductHighlights, prepareProductHighlights } from "./highlights";
 import { mediaOptionSupported, optionTypesSupported, variantExtrasSupported } from "./variant-support";
 import { isDisplay, isHex, type OptionDisplay } from "../variant-options";
+import { linkProductTemplates, productTemplateLinks, templatesSupported } from "./variant-templates";
 
 export const PRODUCT_TYPES = ["console", "jogo", "acessorio", "pc", "notebook", "periferico", "retro", "gift", "hardware"] as const;
 export const TYPE_LABEL: Record<string, string> = { console: "Console", jogo: "Jogo", acessorio: "Acessório", pc: "PC Gamer", notebook: "Notebook", periferico: "Periférico", retro: "Retrô", gift: "Gift Card", hardware: "Hardware" };
@@ -192,6 +193,13 @@ export async function saveAdminProduct(body: Record<string, unknown>, id?: strin
     await sql.query("update products set interest_free_installments = $2 where id = $1::uuid", [row.saved.id, free]);
   }
   await applyProductHighlights(row.saved.id, highlightOps);
+  // Modelos de variação: de qual modelo veio cada opção e quais variações têm preço próprio (formulário novo manda templateLinks).
+  if (body.templateLinks === true) {
+    const rawOptions = (Array.isArray(body.options) ? body.options : []) as Record<string, unknown>[];
+    const links = options.map((o) => ({ code: o.code, templateId: text(rawOptions.find((r) => text(r?.code) === o.code || (!text(r?.code) && text(r?.name).slice(0, 60) === o.name))?.templateId) || null }));
+    const custom = (Array.isArray(body.variants) ? body.variants : []).flatMap((v, i) => ((v as Record<string, unknown>)?.priceCustom === true && variants[i] ? [variants[i].options] : []));
+    await linkProductTemplates(row.saved.id, links, custom);
+  }
   return { ...row.saved, ...(productSlug ? { slug: productSlug } : {}) };
 }
 
@@ -232,6 +240,8 @@ export async function duplicateAdminProduct(id: string): Promise<{ id: string; s
   const sql = await getSql();
   const [row] = await sql.query<{ saved: { id: string; sku: string; slug: string } }>("select save_product($1::jsonb) as saved", [JSON.stringify(payload)]);
   await sql.query("update products set interest_free_installments = $2 where id = $1::uuid", [row.saved.id, Number(product.interest_free_installments ?? 0)]);
+  // A cópia continua ligada aos mesmos modelos de variação, com os mesmos preços personalizados.
+  if (data.templates) await linkProductTemplates(row.saved.id, Object.entries(data.templates.options).map(([code, templateId]) => ({ code, templateId })), data.templates.custom);
   return { ...row.saved, name };
 }
 
@@ -243,7 +253,7 @@ export async function loadAdminProduct(id: string) {
     [id],
   );
   if (!product) return null;
-  const [extras, typed, mediaOptions] = await Promise.all([variantExtrasSupported(), optionTypesSupported(), mediaOptionSupported()]);
+  const [extras, typed, mediaOptions, templates] = await Promise.all([variantExtrasSupported(), optionTypesSupported(), mediaOptionSupported(), templatesSupported()]);
   const optionsSql = typed
     ? "select o.code, o.name, o.display, coalesce((select jsonb_agg(jsonb_build_object('label', v.label, 'swatch', v.swatch, 'price', v.price_delta) order by v.position) from product_option_values v where v.option_id = o.id), '[]'::jsonb) as values from product_options o where o.product_id = $1::uuid order by o.position"
     : "select o.code, o.name, 'buttons' as display, coalesce((select jsonb_agg(jsonb_build_object('label', v.label) order by v.position) from product_option_values v where v.option_id = o.id), '[]'::jsonb) as values from product_options o where o.product_id = $1::uuid order by o.position";
@@ -254,5 +264,5 @@ export async function loadAdminProduct(id: string) {
     sql.query<{ name: string }>("select t.name from product_tags pt join tags t on t.id = pt.tag_id where pt.product_id = $1::uuid order by t.name", [id]),
     sql.query<{ key: string; value: string }>("select facet_key as key, facet_value as value from product_facets where product_id = $1::uuid", [id]),
   ]);
-  return { product, media, options, variants, tags: tags.map((t) => t.name), facets, variantExtras: extras, optionTypes: typed, mediaOptions };
+  return { product, media, options, variants, tags: tags.map((t) => t.name), facets, variantExtras: extras, optionTypes: typed, mediaOptions, templates: templates ? await productTemplateLinks(id) : null };
 }

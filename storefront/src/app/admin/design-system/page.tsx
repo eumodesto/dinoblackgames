@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { AdminSelect } from "@/components/admin/AdminSelect";
+import { HeaderDock } from "@/components/admin/HeaderDock";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/admin-field/field";
 import { ArrowUpRight, Box, Download, ShoppingBag } from "lucide-react";
 
@@ -91,6 +92,20 @@ export default function AdminDesignSystemPage() {
           <a href="#abas"><ShoppingBag aria-hidden="true" />Para enviar<span className="gd-tab-count">4</span></a>
           <a href="#abas">Sem ícone<span className="gd-tab-count">0</span></a>
         </nav>
+      </Section>
+
+      <Section title="Barra presa ao cabeçalho" lead="Componente HeaderDock (.gd-dockbar). No fluxo da página é uma pílula separada; ao rolar, gruda no topo e vira um bloco só com o cabeçalho, com as abas embaixo. Envolve as abas de Pedidos e Produtos (ViewTabs) e do formulário do produto. Role esta página para ver o efeito.">
+        <HeaderDock>
+          <nav className="gd-tabs" aria-label="Exemplo de barra presa">
+            <a href="#barra" aria-current="page"><Box aria-hidden="true" />Todos<span className="gd-tab-count">128</span></a>
+            <a href="#barra"><ShoppingBag aria-hidden="true" />Para enviar<span className="gd-tab-count">4</span></a>
+            <a href="#barra">Entregues<span className="gd-tab-count">96</span></a>
+          </nav>
+        </HeaderDock>
+        <ul style={{ margin: "12px 0 0", paddingInlineStart: 18, fontSize: 12, lineHeight: 1.6, color: "var(--gd-muted)" }}>
+          <li>Use uma por tela, logo acima do conteúdo que rola.</li>
+          <li>O que mais ficar fixo na tela (ex.: barra de seleção) usa <code>top: calc(var(--gd-sticky-top) + 58px)</code> para parar abaixo dela.</li>
+        </ul>
       </Section>
 
       <Section title="Cartões de métrica">

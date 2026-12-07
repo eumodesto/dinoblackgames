@@ -1,7 +1,11 @@
 import type { OptionDisplay, OptionValueDef } from "@/lib/variant-options";
 
 /** Uma opção no formulário do produto (Cor, Armazenamento, Desbloqueio…). */
-export type OptionDef = { code: string; name: string; display: OptionDisplay; values: OptionValueDef[]; draft: string; custom?: boolean; uid?: string };
+export type OptionDef = {
+  code: string; name: string; display: OptionDisplay; values: OptionValueDef[]; draft: string; custom?: boolean; uid?: string;
+  /** Modelo de variação de onde a opção veio (os valores e preços seguem o modelo). */
+  templateId?: string;
+};
 
 let uidSeq = 0;
 /** Id local e estável de cada bloco de variação (chave do React ao reordenar; não vai para o banco). */
@@ -13,6 +17,8 @@ export type VariantRow = {
   price: string; compareAt: string; cashPrice: string; imageUrl: string; stock: string; minStock: string; maxInstallments: string;
   /** Medidas próprias para o frete; vazio = usa as medidas do produto. */
   weightGrams?: string; widthMm?: string; heightMm?: string; lengthMm?: string;
+  /** Preço alterado no produto: o modelo de variação não o sobrescreve. */
+  priceCustom?: boolean;
 };
 
 export const variantKey = (options: Record<string, string>) => JSON.stringify(Object.entries(options).sort(([a], [b]) => a.localeCompare(b)));

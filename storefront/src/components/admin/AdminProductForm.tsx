@@ -14,10 +14,14 @@ import { ProductPreview } from "./ProductPreview";
 import { emptyPresets, isColorOption, isDisplay, presetByCode, presetByName, resolveImageOption, type OptionValueDef, type SavedPresets } from "@/lib/variant-options";
 import { swatchOf } from "./VariantOptionEditor";
 import { VariantOptionEditor } from "./VariantOptionEditor";
+import { HeaderDock } from "./HeaderDock";
 import { VariantMatrix } from "./VariantMatrix";
 import VariantDimensions, { DIM_FIELDS } from "./VariantDimensions";
 import { combinable, combine, emptyVariant, newOptionUid, orderRows, variantKey, type OptionDef, type VariantRow } from "./variant-form";
 import { DragGrip } from "./DragGrip";
+import { TemplateOptionCard, TemplatePicker } from "./ProductTemplatePicker";
+import { markCustom, templateFor, withTemplatePrices } from "./template-form";
+import { installmentsFor, type VariantTemplate } from "@/lib/variant-templates";
 
 type Meta = { categories: { id: string; name: string }[]; locations: { id: string; name: string }[]; tags: string[] };
 type Media = { url: string; alt: string; width?: number | null; height?: number | null; bytes?: number | null; optionValue?: string };
@@ -55,61 +59,26 @@ export function AdminProductForm({ productId }: { productId?: string }) {
   const [extras, setExtras] = useState(false); // preço do Pix e foto por variação (precisa da migration 18 no banco)
   const [typed, setTyped] = useState(false); // tipo de campo, cor exata e adicionais (migration 21)
   const [presets, setPresets] = useState<SavedPresets>(emptyPresets);
+  const [templates, setTemplates] = useState<VariantTemplate[]>([]);
   const [inBoxText, setInBoxText] = useState("");
   const [specsText, setSpecsText] = useState("");
   const [faq, setFaq] = useState<{ q: string; a: string }[]>([]);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [panel, setPanel] = useState<PanelKey>("geral");
-  // A barra do produto gruda colada ao cabeçalho do painel, que muda de altura (2 linhas no celular).
-  // Enquanto está no fluxo, fica separada; presa, as duas viram um bloco só (data-docked nas duas).
-  const toolbarRef = useRef<HTMLDivElement>(null);
+  // As abas ficam no HeaderDock (gruda e se une ao cabeçalho). Aqui só o Salvar do rodapé: no celular a
+  // navegação de baixo é fixa na tela, e o Salvar fica logo acima dela.
   useEffect(() => {
-    const top = document.querySelector<HTMLElement>(".gd-top");
-    if (!top) return;
     const root = document.documentElement;
     const dock = document.querySelector<HTMLElement>(".gd-dock-bottom");
-    let stickyTop = 0;
-    let frame = 0;
-    const dockState = () => {
-      frame = 0;
-      // Lido na hora: no modo estrito o efeito pode rodar antes de o ref ser religado.
-      const bar = toolbarRef.current;
-      if (!bar) return;
-      const docked = bar.getBoundingClientRect().top <= stickyTop + 0.5;
-      // Presa, a barra se alarga até as bordas do cabeçalho (medidas a partir da coluna do formulário, que não muda).
-      const column = bar.parentElement?.getBoundingClientRect();
-      const head = top.getBoundingClientRect();
-      if (column) {
-        bar.style.setProperty("--pf-dock-start", `${Math.max(0, column.left - head.left)}px`);
-        bar.style.setProperty("--pf-dock-end", `${Math.max(0, head.right - column.right)}px`);
-      }
-      bar.toggleAttribute("data-docked", docked);
-      top.toggleAttribute("data-docked", docked);
-    };
-    const onScroll = () => { if (!frame) frame = requestAnimationFrame(dockState); };
     const place = () => {
-      // 1px de sobreposição: a borda de cima da barra some sob a borda de baixo do cabeçalho.
-      stickyTop = (parseFloat(getComputedStyle(top).top) || 0) + top.offsetHeight - 1;
-      root.style.setProperty("--pf-sticky-top", `${stickyTop}px`);
-      // No celular a navegação de baixo é fixa na tela: o Salvar fica logo acima dela.
       const fixedDock = dock && getComputedStyle(dock).position === "fixed" ? window.innerHeight - dock.getBoundingClientRect().top + 10 : 16;
       root.style.setProperty("--pf-savebar-bottom", `${Math.round(fixedDock)}px`);
-      dockState();
     };
     place();
     const watch = new ResizeObserver(place);
-    watch.observe(top);
     if (dock) watch.observe(dock);
     window.addEventListener("resize", place);
-    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
-    return () => {
-      watch.disconnect();
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", onScroll, { capture: true });
-      if (frame) cancelAnimationFrame(frame);
-      top.removeAttribute("data-docked");
-      root.style.removeProperty("--pf-sticky-top"); root.style.removeProperty("--pf-savebar-bottom");
-    };
+    return () => { watch.disconnect(); window.removeEventListener("resize", place); root.style.removeProperty("--pf-savebar-bottom"); };
   }, []);
   // Galeria por cor (migration 22): opção que comanda as fotos ("" = automático/Cor, "-" = nenhuma) e a aba aberta.
   const [mediaOptions, setMediaOptions] = useState(false);
@@ -122,6 +91,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
   useEffect(() => {
     fetch("/api/admin/products").then((r) => r.json()).then((data) => { setMeta({ categories: data.categories ?? [], locations: data.locations ?? [], tags: data.tags ?? [] }); setExtras(Boolean(data.variantExtras)); setTyped(Boolean(data.optionTypes)); setMediaOptions(Boolean(data.mediaOptions)); if (!productId && data.highlightUsage) setUsage(data.highlightUsage); }).catch(() => setMessage("Não foi possível carregar categorias."));
     fetch("/api/admin/products/presets").then((r) => (r.ok ? r.json() : null)).then((data) => { if (data?.presets) setPresets(data.presets); }).catch(() => {});
+    fetch("/api/admin/variant-templates").then((r) => (r.ok ? r.json() : null)).then((data) => { if (Array.isArray(data?.templates)) setTemplates(data.templates); }).catch(() => {});
     if (!productId) return;
     fetch(`/api/admin/products/${productId}`).then((r) => r.json()).then((data) => {
       const p = data.product;
@@ -150,13 +120,15 @@ export function AdminProductForm({ productId }: { productId?: string }) {
       setTags(data.tags ?? []);
       const loadedOptions: OptionDef[] = (data.options ?? []).map((o: { code: string; name: string; display?: string; values: (string | OptionValueDef)[] }) => ({
         uid: newOptionUid(), code: o.code, name: o.name, draft: "", custom: !presetByName(o.name),
+        ...(data.templates?.options?.[o.code] ? { templateId: data.templates.options[o.code] as string } : {}),
         display: isDisplay(o.display) ? o.display : "buttons",
         values: o.values.map((v) => (typeof v === "string" ? { label: v } : { label: v.label, swatch: v.swatch ?? null, price: Number(v.price ?? 0) })),
       }));
       setOptions(loadedOptions);
+      const customKeys = new Set(((data.templates?.custom ?? []) as Record<string, string>[]).map((c) => variantKey(c)));
       // As linhas chegam por preço; aqui seguem a ordem personalizada (variações e valores), como na loja.
       setVariants(orderRows(loadedOptions, (data.variants ?? []).map((v: Record<string, unknown>) => ({
-        key: variantKey((v.options ?? {}) as Record<string, string>), id: v.id as string, sku: v.sku as string, options: (v.options ?? {}) as Record<string, string>,
+        key: variantKey((v.options ?? {}) as Record<string, string>), priceCustom: customKeys.has(variantKey((v.options ?? {}) as Record<string, string>)), id: v.id as string, sku: v.sku as string, options: (v.options ?? {}) as Record<string, string>,
         price: String(v.price ?? ""), compareAt: v.compare_at && Number(v.compare_at) > Number(v.price) ? String(v.compare_at) : "", cashPrice: v.cash_price ? String(v.cash_price) : "", imageUrl: typeof v.image_url === "string" ? v.image_url : "", stock: String(v.stock ?? 0), minStock: String(v.min_stock ?? 0), maxInstallments: String(v.max_installments ?? 10),
         // Só mostra como medida própria o que difere da medida do produto (a da primeira variação).
         ...Object.fromEntries(DIM_FIELDS.map(([field, column]) => [field, v[column] && v[column] !== first[column] ? String(v[column]) : ""])),
@@ -238,7 +210,20 @@ export function AdminProductForm({ productId }: { productId?: string }) {
   }
 
   // ---- opções e variações
-  const updateOptions = (next: OptionDef[]) => { setOptions(next); setVariants((current) => combine(next, current)); };
+  // Linhas que seguem um modelo de variação recebem os preços dele (as personalizadas ficam como estão).
+  const updateOptions = (next: OptionDef[]) => { setOptions(next); setVariants((current) => withTemplatePrices(combine(next, current), next, templates)); };
+  /** Usa um modelo: as opções dele entram (ou substituem as de mesmo código) só com os valores marcados. */
+  const addTemplate = (t: VariantTemplate, picked: Record<string, string[]>) => {
+    const fromTemplate: OptionDef[] = t.options.map((o) => ({
+      uid: newOptionUid(), code: o.code, name: o.name, display: isDisplay(o.display) ? o.display : "buttons", draft: "", custom: !presetByName(o.name), templateId: t.id,
+      values: o.values.filter((v) => (picked[o.code] ?? []).includes(v.label)).map((v) => ({ label: v.label, swatch: v.swatch ?? null, price: Number(v.price ?? 0) })),
+    }));
+    const kept = options.filter((o) => !fromTemplate.some((n) => n.code === (o.code || optionCode(o.name))));
+    updateOptions([...kept, ...fromTemplate]);
+    set("interestFreeInstallments", String(installmentsFor(t.pricing).interestFree));
+  };
+  const restoreTemplatePrices = (templateId: string) => setVariants((cur) => withTemplatePrices(
+    cur.map((v) => (v.priceCustom && templateFor({ ...v, priceCustom: false }, options, templates)?.template.id === templateId ? { ...v, priceCustom: false } : v)), options, templates));
   const addOption = () => updateOptions([...options, { uid: newOptionUid(), code: "", name: "", display: "buttons", values: [], draft: "" }]);
   // Ordem das variações (Cor antes de Armazenamento...): é a ordem na página do produto e agrupa as linhas da tabela.
   const optionListRef = useRef<HTMLDivElement>(null);
@@ -286,7 +271,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
     }
     updateOptions(next);
   };
-  const patchVariant = (key: string, patch: Partial<VariantRow>) => setVariants((current) => current.map((v) => (v.key === key ? { ...v, ...patch } : v)));
+  const patchVariant = (key: string, patch: Partial<VariantRow>) => setVariants((current) => current.map((v) => (v.key === key ? { ...v, ...markCustom(v, patch, options, templates) } : v)));
   /** Arrastar uma linha da tabela (uma variação só) muda a ordem do valor dela, que é a ordem na loja. */
   const rowOption = combinable(options).length === 1 ? combinable(options)[0] : null;
   const moveRow = (from: number, to: number) => {
@@ -299,7 +284,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
     values.splice(ti, 0, item);
     patchOption(options.indexOf(rowOption), { values });
   };
-  const bulkVariants = (keys: Set<string>, update: (v: VariantRow) => Partial<VariantRow>) => setVariants((current) => current.map((v) => (keys.has(v.key) ? { ...v, ...update(v) } : v)));
+  const bulkVariants = (keys: Set<string>, update: (v: VariantRow) => Partial<VariantRow>) => setVariants((current) => current.map((v) => (keys.has(v.key) ? { ...v, ...markCustom(v, update(v), options, templates) } : v)));
 
   /** Guarda tipos personalizados e valores novos dos tipos prontos para os próximos produtos (não bloqueia o salvar). */
   async function rememberOptions(list: OptionDef[]) {
@@ -364,8 +349,8 @@ export function AdminProductForm({ productId }: { productId?: string }) {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setMessage("");
-    const usableOptions = options.filter((o) => o.name.trim() && o.values.length).map(({ code, name, values, display }) => ({
-      code: code || optionCode(name), name: name.trim(), display,
+    const usableOptions = options.filter((o) => o.name.trim() && o.values.length).map(({ code, name, values, display, templateId }) => ({
+      code: code || optionCode(name), name: name.trim(), display, templateId: templateId ?? null,
       values: typed ? values.map((v) => ({ label: v.label, swatch: v.swatch ?? null, price: display === "multiselect" ? v.price ?? 0 : 0 })) : values.map((v) => v.label),
     }));
     const body = {
@@ -374,7 +359,8 @@ export function AdminProductForm({ productId }: { productId?: string }) {
       media: media.map((m) => ({ ...m, optionValue: !photoAxis.id || ownsPhoto(m) ? m.optionValue : undefined })),
       ...(mediaOptions ? { imageOption } : {}), locationId: form.locationId || undefined,
       // A foto da variação só vale se ainda está na galeria do produto.
-      variants: variants.map((v) => ({ id: v.id, sku: v.sku, options: v.options, price: v.price, compareAt: v.compareAt, stock: v.stock, minStock: v.minStock, maxInstallments: v.maxInstallments, weightGrams: v.weightGrams ?? "", widthMm: v.widthMm ?? "", heightMm: v.heightMm ?? "", lengthMm: v.lengthMm ?? "", ...(extras ? { cashPrice: v.cashPrice, imageUrl: media.some((m) => m.url === v.imageUrl) ? v.imageUrl : "" } : {}) })),
+      templateLinks: true,
+      variants: variants.map((v) => ({ id: v.id, sku: v.sku, options: v.options, priceCustom: Boolean(v.priceCustom), price: v.price, compareAt: v.compareAt, stock: v.stock, minStock: v.minStock, maxInstallments: v.maxInstallments, weightGrams: v.weightGrams ?? "", widthMm: v.widthMm ?? "", heightMm: v.heightMm ?? "", lengthMm: v.lengthMm ?? "", ...(extras ? { cashPrice: v.cashPrice, imageUrl: media.some((m) => m.url === v.imageUrl) ? v.imageUrl : "" } : {}) })),
       homeHighlights: { hero: { ...highlights.hero }, flash: { ...highlights.flash, endsAt: localInputToIso(highlights.flash.endsAt) } },
       specsText, inBox: inBoxText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean), faq,
     };
@@ -413,7 +399,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
     }}>
     <ProductPreview open={previewOpen} onOpenChange={setPreviewOpen} product={previewProduct} />
 
-    <div ref={toolbarRef} className="pf-toolbar">
+    <HeaderDock className="pf-toolbar">
       <nav className="gd-tabs pf-tabs" role="tablist" aria-label="Seções do produto">
         {tabs.map(({ key, label: text, icon: Icon, count }) => (
           <button key={key} type="button" role="tab" id={`pf-tab-${key}`} aria-controls={`pf-panel-${key}`} aria-selected={panel === key} onClick={() => setPanel(key)}>
@@ -421,7 +407,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
           </button>
         ))}
       </nav>
-    </div>
+    </HeaderDock>
 
     <TabPanel id="geral" current={panel}>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
@@ -571,9 +557,24 @@ export function AdminProductForm({ productId }: { productId?: string }) {
             <button type="button" className="gd-secondary" onClick={addOption}>+ Este produto tem variações</button>
           </div>
         )}
+      <TemplatePicker templates={templates} usedIds={new Set(options.map((o) => o.templateId).filter(Boolean) as string[])} onAdd={addTemplate} />
       {options.length > 0 && <div ref={optionListRef} className="grid gap-3">{options.map((option, index) => (
         <div key={option.uid ?? index} data-oidx={index} className={`rounded-xl transition ${optionDrag === index ? "opacity-80 ring-2 ring-dino-red" : ""}`}>
-        <VariantOptionEditor
+        {option.templateId ? (
+          <TemplateOptionCard
+            option={option}
+            template={templates.find((t) => t.id === option.templateId)}
+            customCount={options.findIndex((o) => o.templateId === option.templateId) === index ? variants.filter((v) => v.priceCustom && templateFor({ ...v, priceCustom: false }, options, templates)?.template.id === option.templateId).length : 0}
+            onValues={(labels) => {
+              const source = templates.find((t) => t.id === option.templateId)?.options.find((o) => o.code === option.code);
+              const pool = [...(source?.values ?? []), ...option.values];
+              patchOption(index, { values: labels.map((l) => { const v = pool.find((x) => x.label === l)!; return { label: v.label, swatch: v.swatch ?? null, price: Number(v.price ?? 0) }; }) });
+            }}
+            onDetach={() => setOptions(options.map((o, i) => (i === index ? { ...o, templateId: undefined } : o)))}
+            onRemove={() => updateOptions(options.filter((_, i) => i !== index))}
+            onRestore={() => restoreTemplatePrices(option.templateId!)}
+          />
+        ) : <VariantOptionEditor
           option={option}
           order={index + 1}
           dragHandle={options.length > 1 ? <DragGrip index={index} count={options.length} name={option.name || `variação ${index + 1}`} attr="data-oidx" scope={optionListRef} onMove={moveOption} onDragging={setOptionDrag} /> : undefined}
@@ -583,7 +584,7 @@ export function AdminProductForm({ productId }: { productId?: string }) {
           onChange={(patch) => patchOption(index, patch)}
           onRenameValue={(from, to) => renameOptionValue(index, from, to)}
           onRemove={() => updateOptions(options.filter((_, i) => i !== index))}
-        />
+        />}
         </div>
       ))}</div>}
       </Section>

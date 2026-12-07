@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Box, ChevronRight, Images, LayoutDashboard, LogOut, Moon, Search, Settings, ShoppingBag, Store, Sun, Tag, Ticket, UserRound, Users, X, type LucideIcon } from "lucide-react";
+import { Box, ChevronRight, Images, Layers, LayoutDashboard, LogOut, Moon, Search, Settings, ShoppingBag, Store, Sun, Tag, Ticket, UserRound, Users, X, type LucideIcon } from "lucide-react";
 import "@fontsource-variable/manrope";
 import "@/app/admin/admin-glass.css";
 import { GROUPS } from "./AdminSidebar";
@@ -12,14 +12,17 @@ import { canAccess, type Access } from "@/lib/admin-permissions";
 
 // Atalhos principais do dock. O menu completo (todas as seções) abre pela busca da barra superior.
 // Item com `children` é um grupo: o ícone leva ao primeiro subitem permitido e, na barra lateral, abre o submenu.
-type DockItem = { href: string; label: string; short: string; icon: LucideIcon; children?: { href: string; label: string }[] };
+type DockItem = { href: string; label: string; short: string; icon: LucideIcon; children?: { href: string; label: string; icon?: LucideIcon }[] };
 const DOCK: DockItem[] = [
   { href: "/admin", label: "Dashboard", short: "Início", icon: LayoutDashboard },
   { href: "/admin/pedidos", label: "Pedidos", short: "Pedidos", icon: ShoppingBag },
-  { href: "/admin/produtos", label: "Produtos", short: "Produtos", icon: Box },
-  { href: "/admin/categorias", label: "Categorias", short: "Categ.", icon: Tag },
+  {
+    href: "/admin/produtos", label: "Produtos", short: "Produtos", icon: Box, children: [
+      { href: "/admin/produtos", label: "Produtos", icon: Box }, { href: "/admin/variacoes", label: "Modelos de variação", icon: Layers },
+      { href: "/admin/categorias", label: "Categorias", icon: Tag }, { href: "/admin/cupons", label: "Cupons", icon: Ticket },
+    ],
+  },
   { href: "/admin/galeria", label: "Galeria", short: "Galeria", icon: Images },
-  { href: "/admin/cupons", label: "Cupons", short: "Cupons", icon: Ticket },
   { href: "/admin/usuarios", label: "Usuários", short: "Usuários", icon: Users, children: [{ href: "/admin/usuarios", label: "Equipe do painel" }, { href: "/admin/clientes", label: "Clientes" }, { href: "/admin/leads", label: "Leads" }] },
   { href: "/admin/configuracoes", label: "Configurações", short: "Config.", icon: Settings },
 ];
@@ -51,9 +54,10 @@ function SideDock({ pathname, access }: { pathname: string; access: Access }) {
             <Icon aria-hidden="true" />
           </Link>
           <div className="gd-dock-sub" role="group" aria-label={label}>
-            <span className="gd-dock-sub-title" aria-hidden="true">{label}</span>
-            {children.map((c) => (
-              <Link key={c.href} href={c.href} aria-current={isActive(pathname, c.href) ? "page" : undefined}>{c.label}</Link>
+            {children.map(({ href: to, label: name, icon: SubIcon }) => (
+              <Link key={to} href={to} aria-current={isActive(pathname, to) ? "page" : undefined}>
+                {SubIcon && <SubIcon aria-hidden="true" />}{name}
+              </Link>
             ))}
           </div>
         </div>

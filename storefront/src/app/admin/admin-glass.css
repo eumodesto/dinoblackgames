@@ -196,8 +196,9 @@
 }
 .gd-dock-group:is(:hover, :focus-within) .gd-dock-sub { display: flex; flex-direction: column; gap: 2px; }
 .gd-dock-sub > * { margin-inline: 5px; }
-.gd-dock-sub-title { padding: 9px 10px 3px; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--gd-muted, #8a8f98); white-space: nowrap; }
-.gd-dock .gd-dock-sub a { justify-content: flex-start; min-block-size: 36px; padding: 0 12px; border-radius: 10px; font-size: 12px; }
+.gd-dock .gd-dock-sub a { justify-content: flex-start; gap: 9px; min-block-size: 36px; padding: 0 12px; border-radius: 10px; font-size: 12px; white-space: nowrap; }
+.gd-dock .gd-dock-sub a svg { inline-size: 16px; block-size: 16px; flex: none; }
+.gd-dock .gd-dock-sub a:first-child { margin-top: 5px; }
 .gd-dock .gd-dock-sub a:last-child { margin-bottom: 5px; }
 .gd-dock .gd-dock-sub a[aria-current="page"] { color: #da2230; }
 
@@ -542,20 +543,20 @@
 }
 .gd-tabs :is(a[aria-current="page"], button[aria-selected="true"]) .gd-tab-count { background: rgb(255 255 255 / 22%); color: var(--gd-primary-ink); }
 
-/* Formulário em abas (produto): barra fixa de uma linha (abas + ações) e blocos sem moldura (o painel já é a moldura). */
-/* Gruda logo abaixo do cabeçalho do painel (--pf-sticky-top é medido no formulário; o padrão cobre o desktop). */
-.pf-toolbar {
-  position: sticky; inset-block-start: var(--pf-sticky-top, 69px); z-index: 40;
+/* Barra presa ao cabeçalho (componente HeaderDock, .gd-dockbar): abas de Pedidos e Produtos e do formulário
+   do produto. No fluxo da página é uma pílula separada; presa no topo (data-docked), ela e o cabeçalho viram um
+   bloco só. --gd-sticky-top e --gd-dock-start/end são medidos no HeaderDock; o padrão cobre o desktop. */
+.gd-dockbar {
+  position: sticky; inset-block-start: var(--gd-sticky-top, 69px); z-index: 40;
   display: flex; align-items: center; gap: 8px; padding: 5px;
   border: 1px solid var(--gd-rim); border-radius: 999px; background: var(--gd-surface);
   box-shadow: 0 14px 32px -20px rgb(var(--gd-dark-shadow) / 70%);
   transition: border-radius .2s ease, box-shadow .2s ease, padding .2s ease, margin .2s ease;
 }
-.pf-toolbar .pf-tabs { flex: 1 1 auto; min-inline-size: 0; inline-size: auto; border: 0; background: transparent; box-shadow: none; padding: 0; gap: 2px; }
-.pf-toolbar .pf-tabs button { min-block-size: 36px; padding: 0 13px; }
-.pf-toolbar .pf-tabs button { flex: 1 0 auto; justify-content: center; }
-/* Presa: cabeçalho e barra viram um bloco só. A barra se alarga até as bordas do cabeçalho
-   (--pf-dock-start/end, medidos no formulário), ganha o mesmo vidro e perde a divisa; as abas ficam embaixo. */
+/* As abas dentro da barra perdem a moldura própria (a barra já é a moldura). */
+.gd-dockbar > .gd-tabs { flex: 1 1 auto; min-inline-size: 0; inline-size: auto; margin: 0; border: 0; background: transparent; box-shadow: none; padding: 0; gap: 2px; }
+.gd-dockbar > .gd-tabs :is(a, button) { min-block-size: 36px; padding: 0 13px; }
+.pf-toolbar > .gd-tabs button { flex: 1 0 auto; justify-content: center; }
 .gd-top { transition: border-radius .2s ease, box-shadow .2s ease; }
 /* Raio de cima explícito: com 999px e o de baixo zerado, o navegador escala o canto para a altura toda (60px). */
 .gd-top[data-docked] {
@@ -563,12 +564,12 @@
   background: linear-gradient(180deg, var(--gd-gloss), transparent 45%), color-mix(in srgb, var(--gd-surface) 97%, transparent);
   box-shadow: inset 1px 1px 1px var(--gd-edge-light), inset -1px 0 1px var(--gd-edge-shade);
 }
-.pf-toolbar[data-docked] {
+.gd-dockbar[data-docked] {
   /* Entra 14px por baixo do cabeçalho (que fica por cima): sem costura entre os dois. A margem negativa
      compensa o padding, então as abas e o conteúdo abaixo não saem do lugar. */
-  inset-block-start: calc(var(--pf-sticky-top, 69px) - 14px);
+  inset-block-start: calc(var(--gd-sticky-top, 69px) - 14px);
   margin-block-start: -14px;
-  margin-inline: calc(-1 * var(--pf-dock-start, 0px)) calc(-1 * var(--pf-dock-end, 0px));
+  margin-inline: calc(-1 * var(--gd-dock-start, 0px)) calc(-1 * var(--gd-dock-end, 0px));
   padding: 14px 9px 8px 13px;
   border-block-start-color: transparent; border-radius: 0 0 30px 30px;
   background: linear-gradient(0deg, var(--gd-gloss), transparent 55%), color-mix(in srgb, var(--gd-surface) 97%, transparent);
@@ -576,8 +577,8 @@
   backdrop-filter: blur(15px) saturate(1.35); -webkit-backdrop-filter: blur(15px) saturate(1.35);
 }
 @media (max-width: 720px) {
-  .pf-toolbar { border-radius: 18px; }
-  .pf-toolbar[data-docked] { border-radius: 0 0 21px 21px; padding: 14px 7px 7px; }
+  .gd-dockbar { border-radius: 18px; }
+  .gd-dockbar[data-docked] { border-radius: 0 0 21px 21px; padding: 14px 7px 7px; }
 }
 @media (max-width: 760px) { .gd-top[data-docked] { border-radius: 21px 21px 0 0; } }
 
