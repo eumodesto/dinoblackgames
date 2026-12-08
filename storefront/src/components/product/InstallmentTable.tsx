@@ -82,7 +82,7 @@ export function InstallmentTable({ price, productMax, interestFree, plan }: { pr
                     <td className="py-1.5 pr-3.5 text-right">
                       {o.interestFree
                         ? <span className="font-bold text-emerald-700 dark:text-emerald-400">sem juros</span>
-                        : <span className="text-gray-500 dark:text-zinc-400"><span className="font-mono">{formatBRL(o.total)}</span></span>}
+                        : null}
                     </td>
                   </tr>
                 ))}
@@ -92,9 +92,8 @@ export function InstallmentTable({ price, productMax, interestFree, plan }: { pr
         </div>
         <p className="border-t border-gray-100 px-3.5 py-2 text-[11px] leading-snug text-gray-500 dark:border-zinc-800 dark:text-zinc-500">
           Cartão de crédito pelo Mercado Pago.
-          {free.length > 1 && firstPaid ? ` Até ${topFree.installments}x a loja assume os juros; a partir de ${firstPaid.installments}x, valem os juros do cartão (total na coluna da direita).` : ""}
+          {free.length > 1 && firstPaid ? ` Até ${topFree.installments}x a loja assume os juros; a partir de ${firstPaid.installments}x, valem os juros do cartão.` : ""}
           {!firstPaid ? " Todas as parcelas sem juros." : ""}
-          {free.length <= 1 && firstPaid ? " Total com juros na coluna da direita." : ""}
         </p>
       </div>
     </div>

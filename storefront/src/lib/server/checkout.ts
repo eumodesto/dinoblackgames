@@ -437,6 +437,25 @@ async function applyStoreInterest(sql: Awaited<ReturnType<typeof getSql>>, order
   body.metadata = { order_total: total, store_interest: rate };
 }
 
+/**
+ * Guarda o CPF/CNPJ completo (já validado em buildMpBody) no pedido, no pagamento e no cadastro do cliente.
+ * Falha aqui não pode derrubar um pagamento já criado: só registra no log.
+ */
+async function saveCustomerDocument(sql: Awaited<ReturnType<typeof getSql>>, order: OrderRow, providerRef: string, doc: string) {
+  try {
+    await sql.query("update orders set customer_document = $2 where id = $1::uuid", [order.id, doc]);
+    if (providerRef) {
+      await sql.query("update payments set payer_document = $3 where order_id = $1::uuid and provider = 'mercadopago' and provider_ref = $2", [order.id, providerRef, doc]);
+    }
+    const userId = (order as { user_id?: string | null }).user_id;
+    if (userId) {
+      await sql.query("update profiles set document = $2, document_hint = right($2, 3) where id = $1::uuid", [userId, doc]);
+    }
+  } catch (e) {
+    console.error("[checkout] Não foi possível salvar o documento do cliente:", (e as Error).message);
+  }
+}
+
 export async function payOrder(number: string, token: string, form: Record<string, unknown>): Promise<PayResponse> {
   const { sql, order } = await loadOrder(number, token);
   if (order.status !== "pending_payment" && order.status !== "payment_failed") throw new CheckoutError("Este pedido não está aguardando pagamento.", 409);
@@ -472,6 +491,8 @@ export async function payOrder(number: string, token: string, form: Record<strin
   }
 
   await syncPayment(sql, order.number, mp);
+  const payerDoc = (body.payer as { identification?: { number?: string } }).identification?.number;
+  if (payerDoc) await saveCustomerDocument(sql, order, String(mp.id ?? ""), payerDoc);
   const [fresh] = await sql.query<OrderRow>("select * from orders where id = $1::uuid", [order.id]);
   const dto = await toDto(sql, fresh, rt);
   const message =

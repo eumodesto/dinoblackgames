@@ -22,12 +22,6 @@ function lightSwatch(color: string): boolean {
   return 0.299 * r + 0.587 * g + 0.114 * b > 170;
 }
 
-const CONDITION_LABEL: Record<string, string> = {
-  novo: "Novo",
-  seminovo: "Seminovo · unidade única",
-  raridade: "Raridade",
-  pre_venda: "Pré-venda",
-};
 
 
 type OptionValue = { label: string; available: boolean; swatch?: string | null; price?: number };
@@ -255,17 +249,7 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
 
   return (
     <div className="flex flex-col gap-5 rounded-[28px] border border-gray-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-950 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-black uppercase tracking-wide ${
-            isUnique
-              ? "border-amber-400/50 bg-amber-400/10 text-amber-600 dark:text-amber-300"
-              : "border-dino-red/40 bg-dino-red/10 text-dino-red"
-          }`}
-        >
-          <span aria-hidden>{isUnique ? "◆" : "●"}</span>
-          {CONDITION_LABEL[product.condition] ?? product.condition}
-        </span>
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <span className="font-mono text-[11px] text-gray-500 dark:text-zinc-500">SKU {product.sku}</span>
       </div>
 
@@ -301,13 +285,23 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
             </span>
           </div>
         )}
-        <div className="font-mono text-3xl font-black tracking-tight text-gray-900 dark:text-white">
-          {formatBRL(price)}
-        </div>
-        {cashPrice && (
-          <div className="mt-1 text-sm font-bold text-emerald-700 dark:text-emerald-400">
-            {formatBRL(cashPrice)} no Pix{cashOff > 0 ? <span className="ml-1.5 rounded-full bg-emerald-600/10 px-2 py-0.5 text-[11px] font-black">{cashOff}% off</span> : null}
-          </div>
+        {/* Hierarquia: Pix (melhor condição) em destaque, depois cartão à vista, depois parcelas. */}
+        {cashPrice && cashPrice < price ? (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-3xl font-black tracking-tight text-emerald-700 dark:text-emerald-400">{formatBRL(cashPrice)}</span>
+              {cashOff > 0 && <span className="rounded-full bg-emerald-600/10 px-2 py-0.5 text-[11px] font-black text-emerald-700 dark:text-emerald-400">{cashOff}% off</span>}
+            </div>
+            <div className="text-sm font-bold text-emerald-700 dark:text-emerald-400">à vista no Pix</div>
+            <div className="mt-1.5 text-sm text-gray-600 dark:text-zinc-400">
+              ou <span className="font-mono font-semibold text-gray-900 dark:text-white">{formatBRL(price)}</span> no cartão
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="font-mono text-3xl font-black tracking-tight text-emerald-700 dark:text-emerald-400">{formatBRL(price)}</div>
+            <div className="text-sm font-bold text-emerald-700 dark:text-emerald-400">à vista no Pix ou no cartão</div>
+          </>
         )}
         {addonsTotal > 0 && (
           <div className="mt-1 text-xs font-semibold text-gray-600 dark:text-zinc-400">Inclui {formatBRL(addonsTotal)} em adicionais</div>

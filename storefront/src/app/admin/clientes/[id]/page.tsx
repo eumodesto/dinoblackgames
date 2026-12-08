@@ -5,6 +5,7 @@ import { CustomerActions } from "@/components/admin/CustomerActions";
 import { OrderEmailResend } from "@/components/admin/OrderEmailResend";
 import { OrderItemsStack } from "@/components/admin/OrderItemsStack";
 import { getCustomerDetail } from "@/lib/server/customers";
+import { maskDocument } from "@/lib/document";
 import { getStatusConfig } from "@/lib/server/order-status-config";
 import { resolveStatus, statusEmailTemplate } from "@/lib/order-status-config";
 import { TONE_CLASS } from "@/lib/order-status";
@@ -40,6 +41,7 @@ export default async function AdminCustomerPage({ params }: { params: Promise<{ 
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-zinc-400">
               <a href={`mailto:${c.email}`} className="hover:text-white">{c.email}</a>
               {c.phone && <span>{c.phone}</span>}
+              {c.document && <span className="font-mono">CPF/CNPJ {maskDocument(c.document)}</span>}
               {wa && <a href={wa} target="_blank" rel="noreferrer" className="font-semibold text-emerald-400 hover:text-emerald-300">WhatsApp ↗</a>}
             </p>
           </div>
