@@ -4,7 +4,8 @@ import Image from "next/image";
 import { useRef } from "react";
 import { Heart } from "lucide-react";
 import { ChevronButton } from "@/components/ui/ChevronButton";
-import { formatBRL, installmentValue, type ProductCard } from "@/lib/types";
+import { type ProductCard } from "@/lib/types";
+import { CardPrice } from "@/components/shop/CardPrice";
 
 type ProductCarouselProps = {
   title: string;
@@ -16,32 +17,6 @@ type ProductCarouselProps = {
    */
   variant?: "split" | "overlay";
 };
-
-/** Pix e parcelas cadastrados no produto, em uma linha cada (só o que existir). */
-function PaymentLines({ product }: { product: ProductCard }) {
-  const installments = product.maxInstallments ?? 0;
-  const freeInstallments = product.freeInstallments ?? 0;
-  const featuredInstallments = freeInstallments >= 2 ? freeInstallments : installments;
-  const featuredAmount = freeInstallments >= 2
-    ? product.freeAmount ?? product.installmentAmount ?? installmentValue(product.price, freeInstallments)
-    : product.installmentAmount ?? (installments >= 2 ? installmentValue(product.price, installments) : null);
-  if (!product.cashPrice && featuredInstallments < 2) return null;
-  return (
-    <div className="-mt-1 space-y-0.5 text-[11px] leading-tight">
-      {product.cashPrice != null && product.cashPrice > 0 && (
-        <p className="truncate font-bold text-dino-green">
-          <span className="font-mono">{formatBRL(product.cashPrice)}</span> <span className="text-dino-red">no Pix</span>
-        </p>
-      )}
-      {featuredInstallments >= 2 && featuredAmount != null && (
-        <p className="truncate text-dino-graphite/80">
-          {freeInstallments >= 2 ? "até" : "ou"} {featuredInstallments}x de <span className="font-mono font-bold text-dino-green">{formatBRL(featuredAmount)}</span>
-          {(freeInstallments >= 2 || product.interestFree) && <span className="font-bold text-dino-red"> s/ juros</span>}
-        </p>
-      )}
-    </div>
-  );
-}
 
 /** Card com a foto inteira em cima (fundo claro, sem cortes) e nome + preço numa faixa sombreada embaixo. */
 function SplitCard({ product }: { product: ProductCard }) {
@@ -81,15 +56,9 @@ function SplitCard({ product }: { product: ProductCard }) {
         <h3 className="line-clamp-2 min-h-[2.5em] text-[13px] font-extrabold leading-[1.25] text-dino-black">
           {product.name}
         </h3>
-        <div className="mt-auto flex items-end justify-between gap-2">
-          <div className="min-w-0 leading-none">
-            {product.compareAt != null && (
-              <span className="mb-0.5 block font-mono text-[11px] text-dino-graphite/60 line-through">{formatBRL(product.compareAt)}</span>
-            )}
-            <span className="font-mono text-base font-black tracking-tight text-dino-green">{formatBRL(product.price)}</span>
-          </div>
+        <div className="mt-auto">
+          <CardPrice product={product} />
         </div>
-        <PaymentLines product={product} />
         <span className="mt-1 inline-flex min-h-9 items-center justify-center rounded-[3px] bg-dino-red px-3 text-sm font-black text-white">
           Comprar
         </span>
@@ -182,15 +151,8 @@ export function ProductCarousel({
               <h3 className="mb-2 line-clamp-2 text-sm font-bold leading-snug text-white drop-shadow-md transition-colors group-hover:text-dino-red sm:text-base">
                 {product.name}
               </h3>
-              <div className="mb-3 flex items-baseline gap-2">
-                <span className="font-mono text-lg font-black tracking-tight text-white drop-shadow-md sm:text-xl">
-                  {formatBRL(product.price)}
-                </span>
-                {product.compareAt != null && (
-                  <span className="font-mono text-xs text-zinc-400 line-through">
-                    {formatBRL(product.compareAt)}
-                  </span>
-                )}
+              <div className="mb-3">
+                <CardPrice product={product} dark />
               </div>
               <div className="flex h-10 w-full items-center justify-center gap-1.5 rounded-2xl bg-white text-xs font-black text-zinc-950 shadow-md transition-all duration-300 group-hover:bg-gradient-to-r group-hover:from-dino-red group-hover:to-rose-500 group-hover:text-white group-hover:shadow-lg group-hover:shadow-dino-red/40">
                 <span>Explorar produto</span>
