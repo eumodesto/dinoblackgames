@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getAdminOrderDetail } from "@/lib/server/catalog";
+import { maskDocument } from "@/lib/document";
 import { getTrackingSyncInfo } from "@/lib/server/shipment-tracking";
 import { OrderStatusActions } from "@/components/admin/OrderStatusActions";
 import { ShipmentActions } from "@/components/admin/ShipmentActions";
@@ -164,6 +165,7 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
               <Row label="Nome">{String(o.customer_name ?? address.recipient ?? "—")}</Row>
               <Row label="E-mail">{email ? <a href={`mailto:${email}`} className="break-all hover:text-white">{email}</a> : "—"}</Row>
               <Row label="Telefone">{o.customer_phone ? <>{String(o.customer_phone)}{wa && <a href={wa} target="_blank" rel="noreferrer" className="ml-2 font-semibold text-emerald-400 hover:text-emerald-300">WhatsApp</a>}</> : "—"}</Row>
+              <Row label="CPF/CNPJ">{o.customer_document ? <span className="font-mono">{maskDocument(String(o.customer_document))}</span> : "—"}</Row>
               <Row label="Pedidos na loja">{counts.purchases} {counts.purchases === 1 ? "compra" : "compras"}{counts.orders > counts.purchases ? ` · ${counts.orders} pedidos` : ""}</Row>
             </dl>
             {customerId ? (

@@ -168,7 +168,7 @@ export type CustomerOrder = {
 };
 
 export type CustomerDetail = {
-  id: string; name: string; email: string; phone: string | null; documentHint: string | null; createdAt: string;
+  id: string; name: string; email: string; phone: string | null; documentHint: string | null; document: string | null; createdAt: string;
   blocked: boolean; confirmed: boolean; lastSignInAt: string | null; lastSeenAt: string | null;
   stats: { purchases: number; orders: number; spent: number; averageTicket: number; firstPurchaseAt: string | null; lastOrderAt: string | null; items: number };
   addresses: { id: string; label: string; recipient: string; phone: string | null; cep: string; street: string; number: string; complement: string | null; district: string; city: string; state: string; isDefault: boolean }[];
@@ -192,7 +192,7 @@ export async function getCustomerDetail(id: string): Promise<CustomerDetail | nu
   const [addresses, orders, [stats], viewed, activity, [seen]] = await Promise.all([
     sql.query<Record<string, unknown>>("select * from addresses where user_id = $1::uuid order by is_default desc, created_at", [id]),
     sql.query<Record<string, unknown>>(
-      `select o.id, o.number, o.status::text as status, ${customOk ? "o.custom_status" : "null::text as custom_status"}, o.total, o.placed_at, o.paid_at,
+      `select o.id, o.number, o.status::text as status, ${customOk ? "o.custom_status" : "null::text as custom_status"}, o.total, o.placed_at, o.paid_at, o.customer_document,
               (o.user_id is not null) as via_account, o.payment_method::text as payment_method,
               (select count(*)::int from order_items oi where oi.order_id = o.id) as item_count,
               (select coalesce(array_agg(x.img order by x.ord), '{}') from (
@@ -244,6 +244,8 @@ export async function getCustomerDetail(id: string): Promise<CustomerDetail | nu
     email,
     phone: (p.phone as string | null) ?? null,
     documentHint: (p.document_hint as string | null) ?? null,
+    // CPF/CNPJ completo: o do cadastro ou, sem ele, o do pedido mais recente que tenha.
+    document: (p.document as string | null) ?? ((orders.find((o) => o.customer_document)?.customer_document as string | undefined) ?? null),
     createdAt: iso(p.created_at) ?? new Date().toISOString(),
     blocked: isBlocked(p),
     confirmed: Boolean(p.email_confirmed_at),
