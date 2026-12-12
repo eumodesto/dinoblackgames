@@ -119,9 +119,13 @@
 }
 .gd-brand { display: flex; align-items: center; gap: 12px; min-inline-size: 0; padding-inline-start: 3px; }
 .gd-logo-img { display: block; block-size: 46px; inline-size: auto; flex: none; filter: drop-shadow(0 1px 2px rgb(var(--gd-dark-shadow) / 18%)); }
-.gd-brand-text { min-inline-size: 0; padding-inline-start: 12px; border-inline-start: 1px solid var(--gd-line); }
+.gd-brand-text { min-inline-size: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-inline-start: 12px; border-inline-start: 1px solid var(--gd-line); }
 .gd-brand-text strong { display: block; font-size: 12px; font-weight: 800; letter-spacing: -.01em; line-height: 1.15; }
 .gd-brand-text small { display: block; margin-block-start: 2px; font-size: 10px; color: var(--gd-muted); }
+.gd-brand-text :is(strong, small) { overflow: hidden; text-overflow: ellipsis; }
+/* Telas médias: a coluna da marca fica estreita demais para o texto; mostra só o logo. */
+@media (min-width: 761px) and (max-width: 1100px) { .gd-brand-text { display: none; } }
+@media (max-width: 480px) { .gd-brand-text { display: none; } }
 .gd-ask {
   display: flex; align-items: center; gap: 10px; min-block-size: 43px; max-inline-size: 100%;
   border: 1px solid var(--gd-line); border-radius: 999px; background: var(--gd-inner);

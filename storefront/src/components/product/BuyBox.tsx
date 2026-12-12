@@ -410,7 +410,7 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
                   aria-checked={checked}
                   disabled={!value.available}
                   onClick={() => chooseOption(option.id, value.label)}
-                  className={`min-h-11 rounded-xl border-2 px-4 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dino-red ${
+                  className={`inline-flex min-h-9 min-w-16 items-center justify-center rounded-lg border-2 px-3 text-[13px] font-bold leading-tight transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dino-red ${
                     checked
                       ? "border-dino-red bg-dino-red/10 text-gray-900 dark:text-white"
                       : "border-gray-200 text-gray-700 hover:border-gray-400 dark:border-zinc-700 dark:text-zinc-200 dark:hover:border-zinc-500"

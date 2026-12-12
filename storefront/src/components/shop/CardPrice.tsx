@@ -3,7 +3,7 @@ import { formatBRL, installmentValue, type ProductCard } from "@/lib/types";
 type CardPricing = Pick<ProductCard, "price" | "cashPrice" | "compareAt" | "maxInstallments" | "freeInstallments" | "freeAmount" | "installmentAmount" | "interestFree">;
 
 /** Hierarquia comercial compartilhada: Pix, preço no cartão e parcelas. */
-export function CardPrice({ product, dark = false }: { product: CardPricing; dark?: boolean }) {
+export function CardPrice({ product, dark = false, centered = false }: { product: CardPricing; dark?: boolean; centered?: boolean }) {
   const pix = product.cashPrice != null && product.cashPrice > 0 && product.cashPrice < product.price
     ? product.cashPrice : product.price;
   const free = product.freeInstallments ?? 0;
@@ -15,7 +15,7 @@ export function CardPrice({ product, dark = false }: { product: CardPricing; dar
   const accent = dark ? "text-emerald-400" : "text-dino-green";
 
   return (
-    <div className="space-y-1.5">
+    <div className={`space-y-1.5 ${centered ? "text-center" : ""}`}>
       {product.compareAt != null && product.compareAt > product.price && (
         <p className={`text-[11px] line-through ${muted}`}>{formatBRL(product.compareAt)}</p>
       )}

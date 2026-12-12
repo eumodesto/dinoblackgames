@@ -51,7 +51,7 @@ export function ShopProductCard({ product, priority = false }: { product: ShopIt
         </h3>
 
         <div className="mt-auto pt-3">
-          <CardPrice product={product} />
+          <CardPrice product={product} centered />
         </div>
 
         <span className="mt-3 inline-flex min-h-9 items-center justify-center rounded-[3px] bg-dino-red px-3 text-sm font-black text-white">

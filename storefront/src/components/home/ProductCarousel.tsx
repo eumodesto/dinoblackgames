@@ -57,7 +57,7 @@ function SplitCard({ product }: { product: ProductCard }) {
           {product.name}
         </h3>
         <div className="mt-auto">
-          <CardPrice product={product} />
+          <CardPrice product={product} centered />
         </div>
         <span className="mt-1 inline-flex min-h-9 items-center justify-center rounded-[3px] bg-dino-red px-3 text-sm font-black text-white">
           Comprar
@@ -147,12 +147,12 @@ export function ProductCarousel({
               )}
             </div>
 
-            <div className="relative z-10 mt-auto flex flex-col pt-20 text-left pointer-events-none">
+            <div className="relative z-10 mt-auto flex flex-col pt-20 text-center pointer-events-none">
               <h3 className="mb-2 line-clamp-2 text-sm font-bold leading-snug text-white drop-shadow-md transition-colors group-hover:text-dino-red sm:text-base">
                 {product.name}
               </h3>
               <div className="mb-3">
-                <CardPrice product={product} dark />
+                <CardPrice product={product} dark centered />
               </div>
               <div className="flex h-10 w-full items-center justify-center gap-1.5 rounded-2xl bg-white text-xs font-black text-zinc-950 shadow-md transition-all duration-300 group-hover:bg-gradient-to-r group-hover:from-dino-red group-hover:to-rose-500 group-hover:text-white group-hover:shadow-lg group-hover:shadow-dino-red/40">
                 <span>Explorar produto</span>

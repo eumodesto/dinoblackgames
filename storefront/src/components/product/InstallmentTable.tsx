@@ -60,7 +60,7 @@ export function InstallmentTable({ price, productMax, interestFree, plan }: { pr
               ? "no cartão de crédito"
               : topFree && topFree.installments > 1
                 ? <>ou até {top.installments}x de <span className="font-mono">{formatBRL(top.amount)}</span> com juros</>
-                : <>com juros · total <span className="font-mono">{formatBRL(top.total)}</span></>}
+                : "com juros no cartão de crédito"}
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-dino-red">

@@ -16,9 +16,9 @@ export function StatusBadge({ label, tone }: { label: string; tone: StatusTone }
 export function Thumb({ src, alt, size = 56 }: { src: string | null | undefined; alt: string; size?: number }) {
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element -- miniatura do pedido (URL já otimizada do catálogo)
-    <img src={src} alt={alt} width={size} height={size} loading="lazy" className="shrink-0 rounded-xl border border-zinc-800 bg-white object-contain" style={{ width: size, height: size }} />
+    <img src={src} alt={alt} width={size} height={size} loading="lazy" className="shrink-0 rounded-lg border border-zinc-800 bg-white object-contain" style={{ width: size, height: size }} />
   ) : (
-    <span aria-hidden className="grid shrink-0 place-items-center rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-500" style={{ width: size, height: size }}><Package className="h-5 w-5" /></span>
+    <span aria-hidden className="grid shrink-0 place-items-center rounded-lg border border-zinc-800 bg-zinc-950 text-zinc-500" style={{ width: size, height: size }}><Package className="h-5 w-5" /></span>
   );
 }
 
