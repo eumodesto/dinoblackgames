@@ -579,7 +579,7 @@ export function BuyBox({ product, preview = false }: { product: BuyBoxProduct; p
       </ul>
 
       <div
-        className={`fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 px-4 py-3 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] backdrop-blur transition-transform duration-300 dark:border-zinc-800 dark:bg-zinc-950/95 lg:hidden ${
+        className={`fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white px-4 py-3 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] transition-transform duration-300 dark:border-zinc-800 dark:bg-zinc-950 lg:hidden ${
           showBar ? "translate-y-0" : "translate-y-full"
         }`}
         aria-hidden={!showBar}

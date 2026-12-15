@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { fold } from "@/lib/catalog-normalize";
 import { getSql, type Sql } from "./sql";
 import { decodeEntities } from "@/lib/html-entities";
@@ -342,10 +343,20 @@ const SEARCH_ALIASES: Record<string, string[]> = {
 const FOLD_SQL = (expression: string) => `translate(lower(coalesce(${expression}, '')), 'áàãâäéèêëíìîïóòõôöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')`;
 
 /** Categorias ocultas no admin (is_active = false): o nome não aparece em cartões nem na página do produto. */
+// Categorias desativadas mudam raramente e eram lidas em toda listagem: cache curto por instância.
+const HIDDEN_TTL_MS = 30_000;
+const hiddenMemo = globalThis as unknown as { __dinoHiddenCategories?: { at: number; value: Promise<Set<string>> } };
+
 async function hiddenCategorySlugs(): Promise<Set<string>> {
-  const sql = await getSql();
-  const rows = await sql.query<{ slug: string }>("select slug from categories where not is_active");
-  return new Set(rows.map((r) => r.slug));
+  const cached = hiddenMemo.__dinoHiddenCategories;
+  if (cached && Date.now() - cached.at < HIDDEN_TTL_MS) return cached.value;
+  const value = getSql()
+    .then((sql) => sql.query<{ slug: string }>("select slug from categories where not is_active"))
+    .then((rows) => new Set(rows.map((r) => r.slug)));
+  hiddenMemo.__dinoHiddenCategories = { at: Date.now(), value };
+  // Falhou: não guarda o erro, a próxima chamada tenta de novo.
+  value.catch(() => { if (hiddenMemo.__dinoHiddenCategories?.value === value) hiddenMemo.__dinoHiddenCategories = undefined; });
+  return value;
 }
 
 function maskHiddenCategory(items: ProductListing[], hidden: Set<string>): ProductListing[] {
@@ -542,8 +553,17 @@ export async function currentProductSlugs(slugs: string[]): Promise<Map<string, 
   return out;
 }
 
-export async function getProductBySlug(slug: string, opts: { preview?: boolean } = {}): Promise<ProductDetail | null> {
+/**
+ * Produto da página /produto/[slug]. Memorizado por requisição (React cache): o generateMetadata e a página pedem o
+ * mesmo produto e o banco é consultado uma vez só.
+ */
+export function getProductBySlug(slug: string, opts: { preview?: boolean } = {}): Promise<ProductDetail | null> {
+  return loadProductBySlug(slug, Boolean(opts.preview));
+}
+
+const loadProductBySlug = cache(async (slug: string, preview: boolean): Promise<ProductDetail | null> => {
   const sql = await getSql();
+  const opts = { preview };
 
   const [product] = await sql.query<{
     id: string; slug: string; sku: string; name: string; brand: string | null;
@@ -558,37 +578,47 @@ export async function getProductBySlug(slug: string, opts: { preview?: boolean }
   );
   if (!product) return null;
 
-  const [category] = await sql.query<{ slug: string; name: string }>(
-    "select slug, case when is_active then name else '' end as name from categories where id = $1",
-    [product.category_id],
-  );
+  // Depois do produto, as leituras são independentes: vão em paralelo (cada uma numa conexão do pool).
+  const [mediaOptions, extras] = await Promise.all([mediaOptionSupported(), variantExtrasSupported()]);
+  const unitPromise = product.condition === "seminovo" || product.condition === "raridade"
+    ? sql.query<{
+        id: string; grade: string; report: { summary?: string; tested?: string[]; included?: string[]; knownMarks?: string[] };
+        warranty_days: number;
+      }>("select id, grade, report, warranty_days from v_public_units where product_id = $1 limit 1", [product.id])
+    : Promise.resolve([]);
+  const [[category], media, listing, options, variantRows, maxInstallments, [u], installmentPlan] = await Promise.all([
+    sql.query<{ slug: string; name: string }>(
+      "select slug, case when is_active then name else '' end as name from categories where id = $1",
+      [product.category_id],
+    ),
+    sql.query<{ url: string; alt: string; crop: string | null; option_value?: string | null }>(
+      `select url, alt, crop${mediaOptions ? ", option_value" : ""} from product_media where product_id = $1 order by position`,
+      [product.id],
+    ),
+    sql.query<ListingRow>("select * from v_product_listing where id = $1", [product.id]),
+    loadOptions(sql, product.id),
+    sql.query<{ option_values: Record<string, string>; price: string | number; compare_at: string | number | null; avail: string | number; cash: string | number | null; image: string | null }>(
+      `select v.option_values, effective_price(v.id) as price, greatest(coalesce(v.compare_at, v.price), v.price) as compare_at,
+         ${extras ? "case when v.cash_price is not null and v.cash_price < effective_price(v.id) then v.cash_price end as cash, v.image_url as image," : "null::numeric as cash, null::text as image,"}
+         coalesce((select sum(il.on_hand - il.reserved) from inventory_levels il where il.variant_id = v.id), 0)
+         + (select count(*) from inventory_units u where u.variant_id = v.id and u.status = 'disponivel')::int as avail
+       from product_variants v where v.product_id = $1 and v.is_active order by v.price`,
+      [product.id],
+    ),
+    sql.query<{ m: number }>(
+      "select coalesce(max(max_installments), 10) as m from product_variants where product_id = $1 and is_active",
+      [product.id],
+    ),
+    unitPromise,
+    getInstallmentPlan(),
+  ]);
 
-  const mediaOptions = await mediaOptionSupported();
-  const media = await sql.query<{ url: string; alt: string; crop: string | null; option_value?: string | null }>(
-    `select url, alt, crop${mediaOptions ? ", option_value" : ""} from product_media where product_id = $1 order by position`,
-    [product.id],
-  );
-
-  const listing = await sql.query<ListingRow>(
-    "select * from v_product_listing where id = $1",
-    [product.id],
-  );
   const price = listing[0] ? Number(listing[0].current_price) : 0;
   const listPrice = listing[0] ? Number(listing[0].list_price) : 0;
   const available = Number(listing[0]?.available ?? 0);
   const discount = listing[0]?.discount_percent ?? null;
   const facets = listing[0]?.facets ?? {};
 
-  const options = await loadOptions(sql, product.id);
-  const extras = await variantExtrasSupported();
-  const variantRows = await sql.query<{ option_values: Record<string, string>; price: string | number; compare_at: string | number | null; avail: string | number; cash: string | number | null; image: string | null }>(
-    `select v.option_values, effective_price(v.id) as price, greatest(coalesce(v.compare_at, v.price), v.price) as compare_at,
-       ${extras ? "case when v.cash_price is not null and v.cash_price < effective_price(v.id) then v.cash_price end as cash, v.image_url as image," : "null::numeric as cash, null::text as image,"}
-       coalesce((select sum(il.on_hand - il.reserved) from inventory_levels il where il.variant_id = v.id), 0)
-       + (select count(*) from inventory_units u where u.variant_id = v.id and u.status = 'disponivel')::int as avail
-     from product_variants v where v.product_id = $1 and v.is_active order by v.price`,
-    [product.id],
-  );
   const variants: VariantInfo[] = variantRows.map((v) => ({
     options: v.option_values ?? {},
     price: Number(v.price),
@@ -598,22 +628,8 @@ export async function getProductBySlug(slug: string, opts: { preview?: boolean }
     image: v.image,
   }));
 
-  const maxInstallments = await sql.query<{ m: number }>(
-    "select coalesce(max(max_installments), 10) as m from product_variants where product_id = $1 and is_active",
-    [product.id],
-  );
-
-  let unit: UnitReport | null = null;
-  if (product.condition === "seminovo" || product.condition === "raridade") {
-    const [u] = await sql.query<{
-      id: string; grade: string; report: { summary?: string; tested?: string[]; included?: string[]; knownMarks?: string[] };
-      warranty_days: number;
-    }>(
-      "select id, grade, report, warranty_days from v_public_units where product_id = $1 limit 1",
-      [product.id],
-    );
-    if (u) {
-      unit = {
+  const unit: UnitReport | null = u
+    ? {
         id: u.id,
         grade: u.grade,
         summary: u.report.summary ?? "",
@@ -621,9 +637,8 @@ export async function getProductBySlug(slug: string, opts: { preview?: boolean }
         included: u.report.included ?? [],
         knownMarks: u.report.knownMarks ?? [],
         warrantyDays: u.warranty_days,
-      };
-    }
-  }
+      }
+    : null;
 
   return {
     id: product.id,
@@ -648,7 +663,7 @@ export async function getProductBySlug(slug: string, opts: { preview?: boolean }
     warrantyText: product.warranty_text,
     maxInstallments: maxInstallments[0]?.m ?? 10,
     interestFreeInstallments: Number(product.interest_free_installments ?? 0),
-    installmentPlan: await getInstallmentPlan(),
+    installmentPlan,
     gallery: media.map((m) => ({ src: m.url, alt: m.alt, position: m.crop ?? undefined, ...(m.option_value ? { optionValue: m.option_value } : {}) })),
     imageOption: mediaOptions ? resolveImageOption(product.image_option ?? null, options) : null,
     options,
@@ -661,7 +676,7 @@ export async function getProductBySlug(slug: string, opts: { preview?: boolean }
     videoUrl: product.video_url ?? null,
     variants,
   };
-}
+});
 
 async function loadOptions(sql: Sql, productId: string): Promise<ProductOption[]> {
   const typed = await optionTypesSupported();

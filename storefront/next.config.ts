@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
     "/api/**/*": ["../supabase/migrations/**/*", "../supabase/seed.sql"],
   },
   images: {
+    // AVIF primeiro (20% a 30% menor que WebP); quem não suporta recebe WebP.
+    formats: ["image/avif", "image/webp"],
     remotePatterns: [
       {
         protocol: "https",

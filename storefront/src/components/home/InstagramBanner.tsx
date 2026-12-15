@@ -28,7 +28,7 @@ export function InstagramBanner() {
 
         <div className="order-3 relative mx-auto aspect-[1.5] w-full max-w-[28rem] overflow-hidden sm:max-w-[32rem] lg:order-2">
           <Image
-            src="/brand/instagram-feed.png"
+            src="/brand/instagram-feed.webp"
             alt="Mosaico de publicações da DinoBlack Games no Instagram"
             fill
             sizes="(min-width: 1024px) 512px, 100vw"

@@ -38,7 +38,7 @@ export function SectionNav({ items, className = "" }: { items: Item[]; className
 
   return (
     <nav aria-label="Seções do produto" className={`sticky top-[72px] z-40 py-2 lg:top-[76px] ${className}`}>
-      <div className="relative mx-auto max-w-fit overflow-hidden rounded-full border border-white/70 bg-gradient-to-b from-white/85 via-white/55 to-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-1px_0_rgba(0,0,0,0.04),0_10px_34px_-8px_rgba(15,23,42,0.22)] ring-1 ring-black/5 backdrop-blur-xl backdrop-saturate-150 max-sm:max-w-full dark:border-white/10 dark:from-white/[0.14] dark:via-white/[0.07] dark:to-white/[0.03] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_10px_34px_-8px_rgba(0,0,0,0.7)] dark:ring-white/5">
+      <div className="relative mx-auto max-w-fit overflow-hidden rounded-full border border-white/70 bg-gradient-to-b from-white/85 via-white/55 to-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-1px_0_rgba(0,0,0,0.04),0_10px_34px_-8px_rgba(15,23,42,0.22)] ring-1 ring-black/5 backdrop-blur-xl backdrop-saturate-150 max-sm:max-w-full max-sm:backdrop-blur-sm max-sm:backdrop-saturate-100 dark:border-white/10 dark:from-white/[0.14] dark:via-white/[0.07] dark:to-white/[0.03] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_10px_34px_-8px_rgba(0,0,0,0.7)] dark:ring-white/5">
         {/* brilho (gloss): reflexo suave na metade de cima */}
         <span aria-hidden className="pointer-events-none absolute inset-x-3 top-0 h-1/2 rounded-b-[40%] bg-gradient-to-b from-white/70 to-transparent dark:from-white/15" />
         <ul ref={list} className="scrollbar-none relative flex gap-1 overflow-x-auto p-1.5">

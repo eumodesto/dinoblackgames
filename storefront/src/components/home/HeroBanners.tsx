@@ -2,7 +2,8 @@
 
 import { CardPrice } from "@/components/shop/CardPrice";
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { type FlashDeal, type HeroSlide } from "@/lib/types";
 import { ChevronButton } from "@/components/ui/ChevronButton";
 
@@ -15,31 +16,58 @@ type Props = {
  * Banner da home: slider à esquerda (até 10 produtos) e Flash Drop à direita (até 5), ambos escolhidos
  * no cadastro de cada produto no admin. Sem Flash Drop, o slider ocupa a largura toda (e vice-versa).
  */
+/**
+ * true enquanto o elemento está na tela e a aba está visível. Os timers do banner só rodam nesse intervalo:
+ * fora disso não gastam CPU e bateria no celular.
+ */
+function useActive(ref: RefObject<HTMLElement | null>) {
+  const [onScreen, setOnScreen] = useState(true);
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) => setOnScreen(entry.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ref]);
+  useEffect(() => {
+    const sync = () => setVisible(document.visibilityState === "visible");
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, []);
+  return onScreen && visible;
+}
+
 export function HeroBanners({ slides, deals }: Props) {
   const [slide, setSlide] = useState(0);
   const [deal, setDeal] = useState(0);
+  const sectionRef = useRef<HTMLElement>(null);
+  const active = useActive(sectionRef);
   const current = slides[slide % Math.max(slides.length, 1)];
   const currentDeal = deals[deal % Math.max(deals.length, 1)];
 
   useEffect(() => {
-    if (slides.length <= 1) return;
+    if (slides.length <= 1 || !active) return;
+    // Quem pediu menos movimento no sistema troca o banner pelas setas.
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const timer = window.setInterval(() => {
       setSlide((s) => (s + 1) % slides.length);
     }, 6000);
     return () => window.clearInterval(timer);
-  }, [slides.length]);
+  }, [slides.length, active]);
 
   if (!current && !currentDeal) return null;
 
   const layout = current && currentDeal ? "lg:grid-cols-[minmax(0,1.7fr)_minmax(280px,0.9fr)]" : "";
 
   return (
-    <section className="container mx-auto px-4 py-5">
+    <section ref={sectionRef} className="container mx-auto px-4 py-5">
       <div className={`grid grid-cols-1 gap-4 ${layout}`}>
         {current && (
           <div className="relative min-h-[320px] overflow-hidden rounded-[28px] bg-zinc-950 sm:min-h-[420px]">
             {current.image && (
-              <Image src={current.image} alt={current.title} fill className="object-cover opacity-70" priority />
+              <Image src={current.image} alt={current.title} fill sizes={currentDeal ? "(min-width: 1024px) 65vw, 100vw" : "100vw"} className="object-cover opacity-70" priority />
             )}
             <div className="absolute inset-0 bg-gradient-to-r from-black via-black/70 to-transparent" />
             <div className="relative z-10 flex h-full flex-col justify-center p-6 sm:p-10">
@@ -48,12 +76,12 @@ export function HeroBanners({ slides, deals }: Props) {
               )}
               <h1 className="font-display text-3xl font-black text-white sm:text-5xl">{current.title}</h1>
               {current.description && <p className="mt-3 max-w-md text-sm text-white/80 sm:text-base">{current.description}</p>}
-              <a
+              <Link prefetch={false}
                 href={current.href}
                 className="mt-6 inline-flex w-fit items-center gap-2 rounded-full bg-dino-red px-5 py-3 text-sm font-black text-white transition hover:bg-dino-red-hover"
               >
                 {current.cta} →
-              </a>
+              </Link>
             </div>
             {slides.length > 1 && (
               <>
@@ -75,12 +103,12 @@ export function HeroBanners({ slides, deals }: Props) {
                 <div className="flex items-center gap-1 text-sm font-black text-dino-red">🔥 FLASH DROP</div>
                 <div className="text-xs text-white/70">Oferta do dia</div>
               </div>
-              {currentDeal.endsAt && <Countdown key={currentDeal.id} endsAt={currentDeal.endsAt} />}
+              {currentDeal.endsAt && <Countdown key={currentDeal.id} endsAt={currentDeal.endsAt} active={active} />}
             </div>
 
-            <a href={`/produto/${currentDeal.slug}`} className="block">
+            <Link prefetch={false} href={`/produto/${currentDeal.slug}`} className="block">
               <div className="relative mb-3 aspect-[4/3] overflow-hidden rounded-2xl bg-zinc-900">
-                {currentDeal.image && <Image src={currentDeal.image} alt={currentDeal.name} fill className="object-cover opacity-80" />}
+                {currentDeal.image && <Image src={currentDeal.image} alt={currentDeal.name} fill sizes="(min-width: 1024px) 35vw, 100vw" className="object-cover opacity-80" />}
                 <div className="absolute left-3 top-3 rounded-full bg-zinc-700/80 px-2 py-1 text-[10px] font-bold">{currentDeal.flashBadge}</div>
                 {currentDeal.discount != null && currentDeal.discount > 0 && (
                   <div className="absolute right-3 top-3 rounded-full bg-rose-600 px-2 py-1 text-[10px] font-black">−{currentDeal.discount}%</div>
@@ -113,7 +141,7 @@ export function HeroBanners({ slides, deals }: Props) {
                 </div>
                 <span className="inline-flex h-10 items-center gap-1 rounded-xl bg-dino-red px-4 text-sm font-black">Pegar →</span>
               </div>
-            </a>
+            </Link>
 
             {deals.length > 1 && (
               <div className="mt-4 flex items-center justify-between gap-2">
@@ -143,14 +171,15 @@ export function HeroBanners({ slides, deals }: Props) {
 }
 
 /** Contagem regressiva até `endsAt` (ISO). Ao zerar, mostra 00:00:00 até a página ser recarregada. */
-function Countdown({ endsAt }: { endsAt: string }) {
+function Countdown({ endsAt, active }: { endsAt: string; active: boolean }) {
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
     setNow(Date.now());
+    if (!active) return; // fora da tela ou aba oculta: para; ao voltar, acerta o relógio na hora
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [active]);
 
   const pad = (n: number) => String(n).padStart(2, "0");
   const total = now === null ? 0 : Math.max(0, Math.floor((new Date(endsAt).getTime() - now) / 1000));

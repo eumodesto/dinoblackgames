@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useRef } from "react";
 import { Heart } from "lucide-react";
 import { ChevronButton } from "@/components/ui/ChevronButton";
@@ -21,7 +22,7 @@ type ProductCarouselProps = {
 /** Card com a foto inteira em cima (fundo claro, sem cortes) e nome + preço numa faixa sombreada embaixo. */
 function SplitCard({ product }: { product: ProductCard }) {
   return (
-    <a
+    <Link prefetch={false}
       href={`/produto/${product.slug}`}
       className="flex w-[200px] shrink-0 snap-start flex-col overflow-hidden rounded-[6px] border border-dino-silver bg-white p-2.5 text-dino-graphite shadow-[0_2px_10px_rgba(42,47,53,0.1)] sm:w-[230px] sm:p-3 md:w-[245px]"
     >
@@ -63,7 +64,7 @@ function SplitCard({ product }: { product: ProductCard }) {
           Comprar
         </span>
       </div>
-    </a>
+    </Link>
   );
 }
 
@@ -88,12 +89,12 @@ export function ProductCarousel({
           {title} <span className="text-dino-red" />
         </h2>
         <div className="flex items-center gap-2">
-          <a
+          <Link prefetch={false}
             href={viewAllHref}
             className="text-xs font-bold text-gray-500 transition hover:text-dino-red dark:text-zinc-400"
           >
             Ver todos
-          </a>
+          </Link>
           <div className="hidden items-center gap-2 sm:flex">
             <ChevronButton
               direction="left"
@@ -116,7 +117,7 @@ export function ProductCarousel({
         className="scrollbar-none -mx-4 -mb-12 -mt-4 flex snap-x scroll-pl-4 gap-4 overflow-x-auto px-4 pb-14 pt-4"
       >
         {products.map((product) => variant === "split" ? <SplitCard key={product.id} product={product} /> : (
-          <a
+          <Link prefetch={false}
             key={product.id}
             href={`/produto/${product.slug}`}
             className="group relative flex h-[375px] w-[240px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-[28px] border border-zinc-800/80 bg-zinc-950 p-4 shadow-[0_8px_30px_rgb(0,0,0,0.14)] transition-all duration-300 hover:z-10 hover:-translate-y-2 hover:border-dino-red/80 hover:shadow-[0_24px_50px_rgba(218,34,48,0.22)] sm:h-[395px] sm:w-[260px] sm:p-5 md:w-[275px]"
@@ -127,6 +128,7 @@ export function ProductCarousel({
                   src={product.image}
                   alt={product.name}
                   fill
+                  sizes="(min-width: 768px) 275px, (min-width: 640px) 260px, 240px"
                   className="object-cover opacity-75 transition duration-700 group-hover:scale-110 group-hover:opacity-90"
                 />
               )}
@@ -161,7 +163,7 @@ export function ProductCarousel({
                 </span>
               </div>
             </div>
-          </a>
+          </Link>
         ))}
       </div>
     </section>

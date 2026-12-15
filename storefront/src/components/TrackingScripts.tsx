@@ -32,7 +32,9 @@ export function TrackingScripts({ config }: { config: PublicTracking }) {
       {googleId && <Script id="gtag-src" src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(googleId)}`} strategy="afterInteractive" />}
       {gtagInit && <Script id="gtag-init" strategy="afterInteractive">{gtagInit}</Script>}
       {metaInit && <Script id="meta-pixel" strategy="afterInteractive">{metaInit}</Script>}
-      {clarityInit && <Script id="clarity" strategy="afterInteractive">{clarityInit}</Script>}
+      {/* Clarity (gravação de sessão) só depois da página carregada: não disputa a rede e a CPU com a loja no celular.
+          GA e Pixel ficam em afterInteractive porque as conversões esperam por eles no máximo 10 s (tracking-client). */}
+      {clarityInit && <Script id="clarity" strategy="lazyOnload">{clarityInit}</Script>}
     </>
   );
 }

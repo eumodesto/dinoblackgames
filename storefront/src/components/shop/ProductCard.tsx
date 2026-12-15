@@ -10,6 +10,7 @@ export function ShopProductCard({ product, priority = false }: { product: ShopIt
 
   return (
     <Link
+      prefetch={false}
       href={`/produto/${product.slug}`}
       className="flex h-full min-w-0 flex-col overflow-hidden rounded-[6px] border border-dino-silver bg-white p-2.5 text-dino-graphite shadow-[0_2px_10px_rgba(42,47,53,0.1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dino-red sm:p-3"
     >

@@ -61,6 +61,7 @@ async function readRaw(): Promise<Record<string, unknown> | null> {
 }
 
 async function writeRaw(value: Record<string, unknown>) {
+  memo.__dinoMpSettings = undefined;
   const sql = await getSql();
   await sql.query(
     "insert into store_settings (key, value, is_public) values ($1, $2::jsonb, false) on conflict (key) do update set value = excluded.value, updated_at = now()",
@@ -68,14 +69,20 @@ async function writeRaw(value: Record<string, unknown>) {
   );
 }
 
+// Cache curto das preferências: as vitrines calculam parcelas várias vezes por página e cada cálculo lia o banco.
+// Só as preferências (meios e parcelas); as credenciais (getMpGateway) continuam lidas na hora.
+const SETTINGS_TTL_MS = 15_000;
+const memo = globalThis as unknown as { __dinoMpSettings?: { at: number; value: Promise<MpSettings> } };
+
 /** Preferências do Mercado Pago. Sem banco ou sem registro, valem os padrões (Pix, crédito e débito, 10x). */
 export async function getMpSettings(): Promise<MpSettings> {
-  try {
-    const raw = await readRaw();
-    return raw ? mergeMpSettings(raw) : MP_DEFAULTS;
-  } catch {
-    return MP_DEFAULTS;
-  }
+  const cached = memo.__dinoMpSettings;
+  if (cached && Date.now() - cached.at < SETTINGS_TTL_MS) return cached.value;
+  const value = readRaw()
+    .then((raw) => (raw ? mergeMpSettings(raw) : MP_DEFAULTS))
+    .catch(() => MP_DEFAULTS);
+  memo.__dinoMpSettings = { at: Date.now(), value };
+  return value;
 }
 
 /** Salva só as preferências, mantendo as credenciais. */
