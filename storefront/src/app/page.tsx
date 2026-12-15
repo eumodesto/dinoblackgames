@@ -2,21 +2,15 @@ import { CategorySection } from "@/components/home/CategorySection";
 import { HeroBanners } from "@/components/home/HeroBanners";
 import { ProductCarousel } from "@/components/home/ProductCarousel";
 import { InstagramBanner } from "@/components/home/InstagramBanner";
-import { getBanners, getCategories, getProductListings } from "@/lib/server/catalog";
-import { getHomeHighlights } from "@/lib/server/highlights";
+import { getHomeData } from "@/lib/server/storefront-data";
 
-// Lê o catálogo do banco em tempo de execução. Sem isto o Next tenta pré-renderizar a página
-// durante `next build`, quando não há banco (a Vercel não tem DATABASE_URL no build).
-export const dynamic = "force-dynamic";
+// Página gerada uma vez e servida pronta pela Vercel (ISR). Renova sozinha a cada 2 minutos e na hora em que o
+// painel salva algo do catálogo ou entra um pedido (etiqueta "catalog", ver catalog-cache.ts).
+// O build da Vercel tem DATABASE_URL (variável "sensitive" de produção), então a página já sai pronta do deploy.
+export const revalidate = 120;
 
 export default async function HomePage() {
-  const [legacyBanners, highlights, categories, featured, onSale] = await Promise.all([
-    getBanners("home_hero"),
-    getHomeHighlights(),
-    getCategories(),
-    getProductListings({ limit: 12 }),
-    getProductListings({ promocao: true, limit: 12 }),
-  ]);
+  const { legacyBanners, highlights, categories, featured, onSale } = await getHomeData();
 
   // Slider e Flash Drop vêm dos destaques marcados no cadastro de cada produto. Se nenhum produto foi marcado
   // no slider, usa os banners antigos da tabela `banners` (se houver); o Flash Drop só mostra produtos marcados.

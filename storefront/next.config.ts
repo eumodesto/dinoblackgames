@@ -28,6 +28,17 @@ const nextConfig: NextConfig = {
   // Cabeçalhos de segurança em todas as respostas. A CSP aqui só trava o que não quebra scripts de terceiros
   // (Mercado Pago, Google, Meta, Clarity): objetos/plugins, troca da base dos links e o site dentro de frame
   // de outro domínio (clickjacking). A prévia de produto do painel abre em frame do próprio site: segue liberada.
+  // Prévia do painel mudou de /produto/x?preview=1 para /produto/x/previa (a página pública agora é ISR e não lê a query).
+  async redirects() {
+    return [
+      {
+        source: "/produto/:slug",
+        has: [{ type: "query", key: "preview", value: "1" }],
+        destination: "/produto/:slug/previa",
+        permanent: false,
+      },
+    ];
+  },
   async headers() {
     return [
       {

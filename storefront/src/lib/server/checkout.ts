@@ -26,6 +26,7 @@ import { notifyLater } from "./notify";
 import { extendedStatusesSupported } from "./status-support";
 import { getStatusConfig } from "./order-status-config";
 import { customerView } from "@/lib/order-status-config";
+import { catalogChanged } from "./catalog-cache";
 
 /** Erro com mensagem segura para mostrar ao cliente. */
 export class CheckoutError extends Error {
@@ -137,7 +138,7 @@ export async function quote(rawItems: CartItemInput[], cep: string | null, coupo
 }
 
 // ---------------------------------------------------------------------------- pedido
-export async function createOrder(req: OrderRequest, account?: { id: string; email: string }): Promise<OrderCreated> {
+async function createOrderImpl(req: OrderRequest, account?: { id: string; email: string }): Promise<OrderCreated> {
   const items = await withCurrentSlugs(parseItems(req.items));
   const parsed = parseCustomer(req.customer);
   // Logado, o e-mail do pedido é o da conta (o que foi confirmado).
@@ -559,7 +560,7 @@ export async function cancelPendingOrder(number: string, token: string): Promise
 }
 
 // ---------------------------------------------------------------------------- webhook e rotinas
-export async function handleMpNotification(paymentId: string): Promise<{ handled: boolean; reason?: string }> {
+async function handleMpNotificationImpl(paymentId: string): Promise<{ handled: boolean; reason?: string }> {
   if (!/^\d{3,20}$/.test(paymentId)) return { handled: false, reason: "id inválido" };
   const payment = await mpGetPayment(paymentId); // sempre da API: o corpo da notificação não é confiável
   if (!payment) return { handled: false, reason: "pagamento não encontrado" };
@@ -580,4 +581,18 @@ export async function expireOrders(minutes = ORDER_PAY_WINDOW_MINUTES): Promise<
   const [row] = await sql.query<{ n: number }>("select expire_pending_orders($1) as n", [minutes]);
   for (const o of due) notifyLater("order.cancelled", o.number, { reason: "Pagamento não confirmado no prazo" });
   return row.n;
+}
+
+/** createOrder + renova o cache da vitrine (estoque e disponibilidade podem ter mudado). */
+export async function createOrder(req: OrderRequest, account?: { id: string; email: string }): Promise<OrderCreated> {
+  const result = await createOrderImpl(req, account);
+  catalogChanged();
+  return result;
+}
+
+/** handleMpNotification + renova o cache da vitrine (estoque e disponibilidade podem ter mudado). */
+export async function handleMpNotification(paymentId: string): Promise<{ handled: boolean; reason?: string }> {
+  const result = await handleMpNotificationImpl(paymentId);
+  catalogChanged();
+  return result;
 }

@@ -1,4 +1,4 @@
-import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
+import { json, readJson, requireAdminSession, handleCatalogWrite } from "@/lib/server/api";
 import { getSql } from "@/lib/server/sql";
 import { queueBackInStockScan } from "@/lib/server/stock-alerts";
 
@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 /** Liga ou desliga a exibição do produto na loja: publicado ⇄ rascunho. Só o status muda; o resto do cadastro não é tocado. */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  return handle(async () => {
+  return handleCatalogWrite(async () => {
     const unauthorized = await requireAdminSession();
     if (unauthorized) return unauthorized;
     const { id } = await params;

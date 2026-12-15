@@ -1,4 +1,4 @@
-import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
+import { json, readJson, requireAdminSession, handleCatalogWrite } from "@/lib/server/api";
 import { getSql } from "@/lib/server/sql";
 
 function text(value: unknown) { return typeof value === "string" ? value.trim() : ""; }
@@ -6,7 +6,7 @@ function slugify(value: string) { return value.normalize("NFD").replace(/[\u0300
 
 /** Só altera o que veio na requisição: desativar uma categoria não pode apagar a imagem, o SEO nem a posição. */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  return handle(async () => {
+  return handleCatalogWrite(async () => {
     const unauthorized = await requireAdminSession();
     if (unauthorized) return unauthorized;
     const { id } = await params;
@@ -38,4 +38,4 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   });
 }
 
-export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) { return handle(async () => { const unauthorized = await requireAdminSession(); if (unauthorized) return unauthorized; const { id } = await params; const sql = await getSql(); const [used] = await sql.query<{ n: number }>("select count(*)::int as n from products where category_id = $1::uuid", [id]); if (Number(used?.n ?? 0) > 0) return json({ error: "A categoria possui produtos. Desative-a em vez de excluir." }, 409); await sql.query("delete from categories where id = $1::uuid", [id]); return json({ ok: true }); }); }
+export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) { return handleCatalogWrite(async () => { const unauthorized = await requireAdminSession(); if (unauthorized) return unauthorized; const { id } = await params; const sql = await getSql(); const [used] = await sql.query<{ n: number }>("select count(*)::int as n from products where category_id = $1::uuid", [id]); if (Number(used?.n ?? 0) > 0) return json({ error: "A categoria possui produtos. Desative-a em vez de excluir." }, 409); await sql.query("delete from categories where id = $1::uuid", [id]); return json({ ok: true }); }); }

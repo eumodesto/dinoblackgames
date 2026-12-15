@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { currentAdmin } from "./admin-users";
 import { CheckoutError } from "./checkout";
 import { DbNotConfiguredError } from "./sql";
+import { catalogChanged } from "./catalog-cache";
 
 export const noStore = { "Cache-Control": "no-store" };
 
@@ -45,4 +46,14 @@ export async function readJson(req: Request): Promise<Record<string, unknown>> {
   } catch {
     throw new CheckoutError("Requisição inválida.");
   }
+}
+
+/**
+ * `handle` para escritas do painel que mudam o que a loja mostra (produto, categoria, mídia, etiqueta, preferências de
+ * pagamento...). Se a resposta for de sucesso, renova o cache da vitrine na hora.
+ */
+export async function handleCatalogWrite(fn: () => Promise<Response>): Promise<Response> {
+  const response = await handle(fn);
+  if (response.ok) catalogChanged();
+  return response;
 }

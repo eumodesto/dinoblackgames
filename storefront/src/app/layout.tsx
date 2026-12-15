@@ -11,6 +11,8 @@ import { MobileZoomLock } from "@/components/MobileZoomLock";
 import { TrackingScripts } from "@/components/TrackingScripts";
 import { getPublicTracking } from "@/lib/server/tracking-settings";
 import "./globals.css";
+import { StoreCategoriesProvider, type StoreCategory } from "@/components/header/useStoreCategories";
+import { getStoreCategories } from "@/lib/server/storefront-data";
 
 export const metadata: Metadata = {
   title: "DinoBlack Games e Informática",
@@ -31,12 +33,22 @@ export const viewport: Viewport = {
   userScalable: false,
 };
 
+/** Categorias do cabeçalho, do cache do catálogo. Falhou: lista vazia e o cabeçalho busca sozinho no navegador. */
+async function loadHeaderCategories(): Promise<StoreCategory[]> {
+  try {
+    const list = await getStoreCategories();
+    return list.map((c) => ({ id: c.id, name: c.name, slug: c.slug, href: c.href, parentId: c.parentId }));
+  } catch {
+    return [];
+  }
+}
+
 export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const tracking = await getPublicTracking();
+  const [tracking, categories] = await Promise.all([getPublicTracking(), loadHeaderCategories()]);
   return (
     <html lang="pt-BR" suppressHydrationWarning>
       <head>
@@ -52,9 +64,11 @@ export default async function RootLayout({
       >
         <ThemeProvider>
           <CartProvider>
-            <SiteChrome header={<SiteHeader />} footer={<SiteFooter />} scripts={<TrackingScripts config={tracking} />}>
-              {children}
-            </SiteChrome>
+            <StoreCategoriesProvider items={categories}>
+              <SiteChrome header={<SiteHeader />} footer={<SiteFooter />} scripts={<TrackingScripts config={tracking} />}>
+                {children}
+              </SiteChrome>
+            </StoreCategoriesProvider>
             <MobileZoomLock />
             <CouponLinkCapture />
             <Suspense fallback={null}><AnalyticsTracker /></Suspense>

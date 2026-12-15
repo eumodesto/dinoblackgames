@@ -9,7 +9,8 @@ import { SellUsedBanner } from "@/components/shop/SellUsedBanner";
 import { ShopProductCard } from "@/components/shop/ProductCard";
 import { SortSelect } from "@/components/shop/SortSelect";
 import { WhatsAppIcon } from "@/components/icons/social-icons";
-import { getShop, parseShopState } from "@/lib/shop";
+import { parseShopState } from "@/lib/shop";
+import { getShopData } from "@/lib/server/storefront-data";
 import { waLink } from "@/lib/whatsapp";
 
 export const metadata: Metadata = {
@@ -21,13 +22,13 @@ export const metadata: Metadata = {
 
 type PageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-// Lê o catálogo do banco em tempo de execução. Sem isto o Next tenta pré-renderizar a página
-// durante `next build`, quando não há banco (a Vercel não tem DATABASE_URL no build).
+// A página depende da query (filtros, ordem, página), então continua dinâmica; mas os dados de cada combinação vêm
+// do cache do catálogo (2 minutos, renovado quando o painel salva ou entra pedido; ver catalog-cache.ts).
 export const dynamic = "force-dynamic";
 
 export default async function ShopPage({ searchParams }: PageProps) {
   const state = parseShopState(await searchParams);
-  const shop = await getShop(state);
+  const shop = await getShopData(state);
   const activeCount = shop.chips.length;
 
   const filters = (

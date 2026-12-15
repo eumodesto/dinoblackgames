@@ -1,4 +1,4 @@
-import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
+import { handle, json, readJson, requireAdminSession, handleCatalogWrite } from "@/lib/server/api";
 import { cleanTrackingSettings } from "@/lib/tracking-config";
 import { capiTokenConfigured, sendMetaTestEvent } from "@/lib/server/meta-capi";
 import { getTrackingSettings, saveTrackingSettings } from "@/lib/server/tracking-settings";
@@ -12,7 +12,7 @@ export const GET = () => handle(async () => {
   return json({ settings: await getTrackingSettings(true), capiTokenSet: capiTokenConfigured() });
 });
 
-export const PATCH = (req: Request) => handle(async () => {
+export const PATCH = (req: Request) => handleCatalogWrite(async () => {
   const unauthorized = await requireAdminSession();
   if (unauthorized) return unauthorized;
   const parsed = cleanTrackingSettings(await readJson(req));
@@ -21,7 +21,7 @@ export const PATCH = (req: Request) => handle(async () => {
   return json({ ok: true, settings: parsed.value });
 });
 
-export const POST = (req: Request) => handle(async () => {
+export const POST = (req: Request) => handleCatalogWrite(async () => {
   const unauthorized = await requireAdminSession();
   if (unauthorized) return unauthorized;
   const body = await readJson(req);

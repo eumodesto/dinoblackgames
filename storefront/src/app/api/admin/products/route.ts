@@ -1,4 +1,4 @@
-import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
+import { handle, json, readJson, requireAdminSession, handleCatalogWrite } from "@/lib/server/api";
 import { getSql } from "@/lib/server/sql";
 import { getAdminHighlights } from "@/lib/server/highlights";
 import { saveAdminProduct } from "@/lib/server/product-admin";
@@ -25,7 +25,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  return handle(async () => {
+  return handleCatalogWrite(async () => {
     const unauthorized = await requireAdminSession();
     if (unauthorized) return unauthorized;
     const saved = await saveAdminProduct(await readJson(req));

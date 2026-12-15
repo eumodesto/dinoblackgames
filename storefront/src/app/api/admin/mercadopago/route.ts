@@ -1,4 +1,4 @@
-import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
+import { handle, json, readJson, requireAdminSession, handleCatalogWrite } from "@/lib/server/api";
 import { cleanMpSettings, type MpEnvironment } from "@/lib/mp-config";
 import { env } from "@/lib/server/env";
 import { checkConnection, loadDashboard, readCredentials, recordConnection, testWebhook } from "@/lib/server/mp-admin";
@@ -53,7 +53,7 @@ export const GET = (req: Request) => handle(async () => {
 });
 
 /** Preferências do checkout (meios, parcelas, nome na fatura, modo binário). */
-export const PATCH = (req: Request) => handle(async () => {
+export const PATCH = (req: Request) => handleCatalogWrite(async () => {
   const unauthorized = await requireAdminSession();
   if (unauthorized) return unauthorized;
   const parsed = cleanMpSettings(await readJson(req));
@@ -66,7 +66,7 @@ export const PATCH = (req: Request) => handle(async () => {
  * Credenciais do painel. Segredos só são trocados quando vêm preenchidos (vazio mantém o salvo);
  * `clear` apaga os do ambiente informado. Ativar exige Access Token e Public Key no ambiente escolhido.
  */
-export const PUT = (req: Request) => handle(async () => {
+export const PUT = (req: Request) => handleCatalogWrite(async () => {
   const unauthorized = await requireAdminSession();
   if (unauthorized) return unauthorized;
   const body = await readJson(req);
@@ -109,7 +109,7 @@ export const PUT = (req: Request) => handle(async () => {
   return json(await view(req));
 });
 
-export const POST = (req: Request) => handle(async () => {
+export const POST = (req: Request) => handleCatalogWrite(async () => {
   const unauthorized = await requireAdminSession();
   if (unauthorized) return unauthorized;
   const body = await readJson(req);

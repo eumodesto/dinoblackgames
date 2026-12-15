@@ -1,4 +1,4 @@
-import { handle, json, requireAdminSession } from "@/lib/server/api";
+import { json, requireAdminSession, handleCatalogWrite } from "@/lib/server/api";
 import { duplicateAdminProduct } from "@/lib/server/product-admin";
 import { getSql } from "@/lib/server/sql";
 
@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 /** Duplica o produto como rascunho. Devolve o produto novo para o painel abrir direto na edição. */
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  return handle(async () => {
+  return handleCatalogWrite(async () => {
     const unauthorized = await requireAdminSession();
     if (unauthorized) return unauthorized;
     const { id } = await params;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { createContext, createElement, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 export type StoreCategory = { id: string; name: string; slug: string; href: string; parentId: string | null };
 export type StoreCategoryNode = StoreCategory & { children: StoreCategoryNode[] };
@@ -25,6 +25,16 @@ async function load(): Promise<StoreCategory[]> {
   return pending;
 }
 
+/**
+ * Categorias que o servidor já leu (layout). Com elas o cabeçalho sai pronto no HTML, sem esperar /api/categories.
+ * Se vier vazio (falha ao ler), o hook busca no navegador como antes.
+ */
+const SeedContext = createContext<StoreCategory[] | null>(null);
+
+export function StoreCategoriesProvider({ items, children }: { items: StoreCategory[]; children: ReactNode }) {
+  return createElement(SeedContext.Provider, { value: items.length > 0 ? items : null }, children);
+}
+
 /** Lista plana (já na ordem do admin) → árvore. Categoria cuja mãe não veio (oculta) é descartada. */
 export function buildCategoryTree(items: StoreCategory[]): StoreCategoryNode[] {
   const nodes = new Map<string, StoreCategoryNode>(items.map((c) => [c.id, { ...c, children: [] }]));
@@ -41,13 +51,15 @@ export function buildCategoryTree(items: StoreCategory[]): StoreCategoryNode[] {
  * `tree` traz principais → subcategorias → itens. `ready` indica que a primeira busca terminou.
  */
 export function useStoreCategories() {
-  const [items, setItems] = useState<StoreCategory[]>(cache?.items ?? []);
-  const [ready, setReady] = useState(cache !== null);
+  const seed = useContext(SeedContext);
+  const [items, setItems] = useState<StoreCategory[]>(seed ?? cache?.items ?? []);
+  const [ready, setReady] = useState(seed !== null || cache !== null);
   useEffect(() => {
+    if (seed) return; // veio do servidor junto com a página
     let alive = true;
     load().then((result) => { if (alive) { setItems(result); setReady(true); } });
     return () => { alive = false; };
-  }, []);
+  }, [seed]);
   const tree = useMemo(() => buildCategoryTree(items), [items]);
   return { categories: tree, tree, ready };
 }

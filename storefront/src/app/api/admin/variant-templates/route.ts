@@ -1,4 +1,4 @@
-import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
+import { handle, json, readJson, requireAdminSession, handleCatalogWrite } from "@/lib/server/api";
 import { createTemplate, listTemplates, templatesSupported } from "@/lib/server/variant-templates";
 
 export const runtime = "nodejs";
@@ -12,7 +12,7 @@ export const GET = () => handle(async () => {
   return json({ templates: await listTemplates(), supported: true });
 });
 
-export const POST = (req: Request) => handle(async () => {
+export const POST = (req: Request) => handleCatalogWrite(async () => {
   const unauthorized = await requireAdminSession();
   if (unauthorized) return unauthorized;
   if (!(await templatesSupported())) return json({ error: "Atualize o banco (migration 20261207000034) para usar modelos." }, 409);

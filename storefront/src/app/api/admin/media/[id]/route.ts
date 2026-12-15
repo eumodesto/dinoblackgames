@@ -1,4 +1,4 @@
-import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
+import { json, readJson, requireAdminSession, handleCatalogWrite } from "@/lib/server/api";
 import { deleteMedia, updateMediaAlt } from "@/lib/server/media";
 
 export const dynamic = "force-dynamic";
@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f-]{36}$/i;
 
 /** Atualiza o texto alternativo (descrição da imagem). */
-export const PATCH = (req: Request, { params }: { params: Promise<{ id: string }> }) => handle(async () => {
+export const PATCH = (req: Request, { params }: { params: Promise<{ id: string }> }) => handleCatalogWrite(async () => {
   const unauthorized = await requireAdminSession();
   if (unauthorized) return unauthorized;
   const { id } = await params;
@@ -18,7 +18,7 @@ export const PATCH = (req: Request, { params }: { params: Promise<{ id: string }
 });
 
 /** Exclui a imagem da galeria e do armazenamento, se ela não estiver em uso. */
-export const DELETE = (_req: Request, { params }: { params: Promise<{ id: string }> }) => handle(async () => {
+export const DELETE = (_req: Request, { params }: { params: Promise<{ id: string }> }) => handleCatalogWrite(async () => {
   const unauthorized = await requireAdminSession();
   if (unauthorized) return unauthorized;
   const { id } = await params;

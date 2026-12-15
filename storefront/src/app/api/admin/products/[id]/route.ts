@@ -1,4 +1,4 @@
-import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
+import { handle, json, readJson, requireAdminSession, handleCatalogWrite } from "@/lib/server/api";
 import { getSql } from "@/lib/server/sql";
 import { getAdminHighlights } from "@/lib/server/highlights";
 import { loadAdminProduct, saveAdminProduct } from "@/lib/server/product-admin";
@@ -17,7 +17,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 }
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  return handle(async () => {
+  return handleCatalogWrite(async () => {
     const unauthorized = await requireAdminSession();
     if (unauthorized) return unauthorized;
     const { id } = await params;
@@ -28,7 +28,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 }
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  return handle(async () => {
+  return handleCatalogWrite(async () => {
     const unauthorized = await requireAdminSession();
     if (unauthorized) return unauthorized;
     const { id } = await params;

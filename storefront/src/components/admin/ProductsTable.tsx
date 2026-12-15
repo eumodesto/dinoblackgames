@@ -181,7 +181,7 @@ export function ProductsTable({ products, categories }: { products: ProductRow[]
                 <td className="py-3 pr-2 sm:pr-4">
                   {/* Em tela pequena os ícones ficam um sobre o outro, para a tabela caber sem cortar. */}
                   <div className="flex flex-col items-end justify-center gap-1.5 lg:flex-row lg:items-center lg:justify-end">
-                    <a href={`/produto/${p.slug}?preview=1`} target="_blank" rel="noopener" title="Ver como o cliente vê" aria-label={`Ver ${p.name} como o cliente vê (abre em outra aba)`} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-zinc-700 text-zinc-300 transition hover:border-dino-red hover:text-white">
+                    <a href={`/produto/${p.slug}/previa`} target="_blank" rel="noopener" title="Ver como o cliente vê" aria-label={`Ver ${p.name} como o cliente vê (abre em outra aba)`} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-zinc-700 text-zinc-300 transition hover:border-dino-red hover:text-white">
                       <Eye size={16} aria-hidden />
                     </a>
                     <button type="button" onClick={() => void duplicate(p)} disabled={duplicating !== null} title="Duplicar como rascunho" aria-label={`Duplicar ${p.name} como rascunho`} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-zinc-700 text-zinc-300 transition hover:border-dino-red hover:text-white disabled:opacity-50">

@@ -13,6 +13,7 @@ import { resolveStatus, statusChoices } from "@/lib/order-status-config";
 import { mediaOptionSupported, optionTypesSupported, variantExtrasSupported } from "./variant-support";
 import { getInstallmentPlan, maxInstallmentOption, maxInterestFreeOption, type InstallmentPlan } from "./installments";
 import { isDisplay, resolveImageOption, type OptionDisplay } from "@/lib/variant-options";
+import { catalogChanged } from "./catalog-cache";
 
 // ---------------------------------------------------------------------------
 // Types shared between storefront pages and the data layer
@@ -996,7 +997,7 @@ export class OrderStatusError extends Error {
  * Configurações → Status do pedido. Mudar de etapa usa as rotinas do banco (pagamento, estoque); trocar só o personalizado
  * dentro da mesma etapa não mexe em nada além do status exibido.
  */
-export async function updateOrderStatus(orderId: string, target: string, actorId?: string, opts: { reason?: string } = {}): Promise<void> {
+async function updateOrderStatusImpl(orderId: string, target: string, actorId?: string, opts: { reason?: string } = {}): Promise<void> {
   const [config, extended, customOk] = await Promise.all([getStatusConfig(), extendedStatusesSupported(), customStatusSupported()]);
   const sql = await getSql();
   const [order] = await sql.query<{ id: string; status: string; number: string; custom_status: string | null }>(
@@ -1243,3 +1244,9 @@ export async function getAdminCategoryOptions(): Promise<{ id: string; slug: str
   );
 }
 
+/** updateOrderStatus + renova o cache da vitrine (estoque e disponibilidade podem ter mudado). */
+export async function updateOrderStatus(orderId: string, target: string, actorId?: string, opts: { reason?: string } = {}): Promise<void> {
+  const result = await updateOrderStatusImpl(orderId, target, actorId, opts);
+  catalogChanged();
+  return result;
+}

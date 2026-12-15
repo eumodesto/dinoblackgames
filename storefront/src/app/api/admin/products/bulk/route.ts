@@ -1,5 +1,5 @@
 import { BULK_LABEL, bulkStatement, idsLiteral, pricePreviewStatements, validateBulk } from "@/lib/bulk-products";
-import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
+import { json, readJson, requireAdminSession, handleCatalogWrite } from "@/lib/server/api";
 import { getSql } from "@/lib/server/sql";
 import { queueBackInStockScan } from "@/lib/server/stock-alerts";
 
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
  * Edição em lote. Com `dryRun: true` só calcula (quantos produtos e, em preço/promoção, antes e depois de algumas variações);
  * sem ele, aplica de uma vez a todos os produtos escolhidos e registra na auditoria.
  */
-export const POST = (req: Request) => handle(async () => {
+export const POST = (req: Request) => handleCatalogWrite(async () => {
   const unauthorized = await requireAdminSession();
   if (unauthorized) return unauthorized;
   const body = await readJson(req);

@@ -1,4 +1,4 @@
-import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
+import { handle, json, readJson, requireAdminSession, handleCatalogWrite } from "@/lib/server/api";
 import { BULK_MAX } from "@/lib/bulk-products";
 import { applyTemplate, deleteTemplate, getTemplate, templateProducts, updateTemplate, UUID } from "@/lib/server/variant-templates";
 
@@ -21,7 +21,7 @@ export const GET = (_req: Request, { params }: Ctx) => handle(async () => {
  * Salva o modelo e, se pedido, leva a mudança aos produtos escolhidos.
  * Corpo: { name, options, variants, applyTo?: string[], renames?: { codigo: { "nome antigo": "nome novo" } } }.
  */
-export const PATCH = (req: Request, { params }: Ctx) => handle(async () => {
+export const PATCH = (req: Request, { params }: Ctx) => handleCatalogWrite(async () => {
   const unauthorized = await requireAdminSession();
   if (unauthorized) return unauthorized;
   const { id } = await params;
@@ -44,7 +44,7 @@ export const PATCH = (req: Request, { params }: Ctx) => handle(async () => {
 });
 
 /** Apaga o modelo; os produtos ficam com as opções e os preços que já têm. */
-export const DELETE = (_req: Request, { params }: Ctx) => handle(async () => {
+export const DELETE = (_req: Request, { params }: Ctx) => handleCatalogWrite(async () => {
   const unauthorized = await requireAdminSession();
   if (unauthorized) return unauthorized;
   const { id } = await params;

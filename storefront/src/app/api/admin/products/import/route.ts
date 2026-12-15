@@ -1,4 +1,4 @@
-import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
+import { handle, json, readJson, requireAdminSession, handleCatalogWrite } from "@/lib/server/api";
 import { MAX_IMPORT_BYTES } from "@/lib/product-csv";
 import { applyImport, previewImport, templateCsv } from "@/lib/server/product-import";
 import { queueBackInStockScan } from "@/lib/server/stock-alerts";
@@ -24,7 +24,7 @@ export const GET = () => handle(async () => {
  * `mode: "preview"` valida o arquivo e mostra o que mudaria, sem gravar nada.
  * `mode: "apply"` valida de novo no servidor e grava só os produtos sem erro.
  */
-export const POST = (req: Request) => handle(async () => {
+export const POST = (req: Request) => handleCatalogWrite(async () => {
   const unauthorized = await requireAdminSession();
   if (unauthorized) return unauthorized;
   const body = await readJson(req);

@@ -1,5 +1,5 @@
 import { BULK_MAX, idsLiteral } from "@/lib/bulk-products";
-import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
+import { json, readJson, requireAdminSession, handleCatalogWrite } from "@/lib/server/api";
 import { getSql } from "@/lib/server/sql";
 
 export const runtime = "nodejs";
@@ -20,7 +20,7 @@ const CHECK_SQL = `
  * fotos, estoque e o que está em carrinhos. Os demais vão para Arquivados (o histórico dos pedidos depende deles).
  * Tudo numa instrução só: ou sai tudo, ou nada. Com `dryRun: true`, só conta.
  */
-export const POST = (req: Request) => handle(async () => {
+export const POST = (req: Request) => handleCatalogWrite(async () => {
   const unauthorized = await requireAdminSession();
   if (unauthorized) return unauthorized;
   const body = (await readJson(req)) as { ids?: unknown; dryRun?: unknown };

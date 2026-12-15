@@ -1,4 +1,4 @@
-import { handle, json, readJson, requireAdminSession } from "@/lib/server/api";
+import { handle, json, readJson, requireAdminSession, handleCatalogWrite } from "@/lib/server/api";
 import { getSql } from "@/lib/server/sql";
 import { optionTypesSupported } from "@/lib/server/variant-support";
 import { emptyPresets, isDisplay, isHex, presetByCode, type OptionValueDef, type SavedPresets } from "@/lib/variant-options";
@@ -58,7 +58,7 @@ export async function GET() {
  * já salvos. Tipo personalizado: cria ou substitui pelo código. Corpo: { code, name, display, values, remove? }.
  */
 export async function POST(req: Request) {
-  return handle(async () => {
+  return handleCatalogWrite(async () => {
     const unauthorized = await requireAdminSession();
     if (unauthorized) return unauthorized;
     if (!(await optionTypesSupported())) return json({ error: "Atualize o banco (migration 20261127000021) para salvar opções." }, 409);

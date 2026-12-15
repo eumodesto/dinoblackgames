@@ -189,6 +189,28 @@ Diferenças em relação ao plano:
 4. Cuidado: estoque e preço podem ficar até N segundos desatualizados na vitrine. O carrinho e o checkout continuam
    validando no servidor, então ninguém compra com preço errado. Revalidar ao vender a última unidade.
 
+**Fase 2 feita** (branch `perf/fase-2`):
+- `lib/server/catalog-cache.ts`: `cachedCatalog` (unstable_cache, 120 s, etiqueta `catalog`) e `catalogChanged()`.
+- `lib/server/storefront-data.ts`: leituras públicas com cache (home, produto, relacionados, slug antigo, /loja, categorias).
+- Home: ISR de 2 min. Produto: ISR por slug, gerado na primeira visita (nada no build). `/loja` segue dinâmica
+  (depende da query), mas com os dados de cada combinação em cache.
+- Prévia do painel em `/produto/[slug]/previa` (dinâmica, só admin). `?preview=1` antigo redireciona para ela.
+- Invalidação: `handleCatalogWrite` nas escritas do painel (produtos, categorias, mídia, etiquetas, modelos de
+  variação, Mercado Pago, rastreamento) e `catalogChanged()` em `createOrder`, `handleMpNotification` e
+  `updateOrderStatus` (estoque).
+- Cabeçalho: categorias passadas pelo layout (`StoreCategoriesProvider`), sem esperar `/api/categories`.
+
+Build de produção local, mesmo banco (TTFB, depois do primeiro acesso):
+
+| Página | Fase 1 | Fase 2 |
+|---|---|---|
+| Home | 0,67 s | 0,005 s (HIT) |
+| `/loja` | 1,07 s | 0,43 s |
+| Produto | 1,72 s | 0,006 s (HIT); 1ª visita de cada produto 2,5 s |
+
+Não testado de ponta a ponta: a renovação na hora em que o painel salva (exige login de admin e gravar no banco de
+produção). Conferido que as páginas carregam a etiqueta `catalog` e que as rotas de escrita chamam a invalidação.
+
 ### Fase 3: banco (3 a 5 dias)
 1. Tabela de listagem pré-calculada no lugar da `v_product_listing` nas consultas quentes, atualizada por gatilho
    ao mudar produto, variação, estoque ou promoção.
