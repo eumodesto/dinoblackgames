@@ -220,6 +220,20 @@ produção). Conferido que as páginas carregam a etiqueta `catalog` e que as ro
 5. Rever o pool: com menos consultas por página o limite de 3 pesa menos. Avaliar `max` 5 e um `idle_timeout`
    maior.
 
+**Fase 3 feita, parte sem migration** (branch `perf/fase-3`), medida no banco com `EXPLAIN ANALYZE`:
+- `getCategories` reescrita sobre as tabelas base (cada produto avaliado uma vez, sem calcular preço): 209 ms → 16 ms,
+  mesmo resultado nas 55 categorias.
+- `/loja`: total na mesma consulta da página (`count(*) over()`), sem a segunda passada pela view (~45 ms a menos).
+- `ShopBanner` (topo da `/loja`) lia 50 produtos do banco a cada visita, fora do cache: agora usa o cache do
+  catálogo. Era o que deixava a `/loja` em ~0,43 s mesmo com os dados em cache; passou a 0,04–0,10 s.
+- `/api/products/search` com `s-maxage=60`.
+
+Não feito, por decisão de custo/benefício com o volume atual (356 produtos, 1014 variações, 0 promoções e 0 unidades):
+- Tabela de listagem pré-calculada: a página de 30 itens leva 49 ms no banco, 42 ms disso em `effective_price`.
+  Ganho pequeno para uma migration com gatilhos. Rever quando o catálogo passar de ~2.000 produtos.
+- Índices em `inventory_units` e `promotions`: as tabelas estão vazias. `pg_trgm`: a busca varre 356 linhas.
+- Pool (`max` 3): com o cache das fases 2 e 3, o banco quase não é chamado nas visitas.
+
 ### Fase 4: JavaScript e interface (2 a 4 dias)
 1. Cabeçalho como Server Component com ilhas client pequenas (tema, busca, carrinho, menu).
 2. Ícones animados com CSS no lugar do `motion`, ou `LazyMotion` + `m`.

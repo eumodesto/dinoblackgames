@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { getProductListings } from "@/lib/server/catalog";
+import { getShopBannerProducts } from "@/lib/server/storefront-data";
 import { WA_SELL_USED } from "@/lib/whatsapp";
 
 const COLLAGE_SLUGS = ["playstation-5-slim-1tb", "notebook-gamer-rtx4060", "console-retro-mini"];
@@ -13,7 +13,7 @@ const COLLAGE_META = [
 const TRUST = ["Novos e seminovos", "Garantia DinoBlack", "Envio para todo o Brasil", "Compramos seu usado"];
 
 export async function ShopBanner() {
-  const products = await getProductListings({ limit: 50 });
+  const products = await getShopBannerProducts();
   const heroProduct = products.find((p) => p.slug === "playstation-5-slim-1tb") ?? products[0];
   const heroImage = heroProduct?.image ?? "";
   // Colagem: os produtos de vitrine, se existirem; senão os primeiros do catálogo que tenham foto.

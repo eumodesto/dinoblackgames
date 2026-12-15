@@ -249,21 +249,35 @@ type PaymentFields = Pick<ProductListing, "cashPrice" | "maxInstallments" | "ins
 export async function getCategories(): Promise<CategoryCard[]> {
   const sql = await getSql();
   // Sem imagem própria, a categoria usa a foto do produto mais vendido (em estoque primeiro) dela ou das subcategorias.
+  // Mesmos critérios da v_product_listing (publicado, não oculto, com variação ativa, foto na 1ª posição, estoque de
+  // inventory_levels + unidades), mas cada produto é avaliado uma vez e sem calcular preço: 16 ms contra 209 ms.
   const rows = await sql.query<{ id: string; slug: string; name: string; image_url: string | null; parent_id: string | null; product_image: string | null }>(
-    `select c.id, c.slug, c.name, c.image_url, c.parent_id,
-            case when c.image_url is null then (
-              select p.image_url
-                from v_product_listing p
-               where p.image_url is not null and p.visibility <> 'hidden'
-                 and p.category_slug in (
-                   with recursive branch as (
-                     select id, slug from categories where id = c.id
-                     union all
-                     select s.id, s.slug from categories s join branch b on s.parent_id = b.id
-                   ) select slug from branch)
-               order by p.in_stock desc, p.sold_count desc nulls last, p.published_at desc nulls last
-               limit 1) end as product_image
-       from categories c where c.is_active order by c.position, c.name`,
+    `with recursive tree as (
+       select id as root, id from categories
+       union all
+       select t.root, c.id from categories c join tree t on c.parent_id = t.id
+     ),
+     prod as (
+       select p.id, p.category_id, p.sold_count, p.published_at,
+              (select m.url from product_media m where m.product_id = p.id order by m.position limit 1) as image_url,
+              coalesce((select sum(il.on_hand - il.reserved) from inventory_levels il
+                          join product_variants v on v.id = il.variant_id
+                         where v.product_id = p.id and v.is_active), 0)
+                + (select count(*) from inventory_units u where u.product_id = p.id and u.status = 'disponivel') > 0 as in_stock
+         from products p
+        where p.status = 'published' and p.visibility <> 'hidden'
+          and exists (select 1 from product_variants v where v.product_id = p.id and v.is_active)
+     ),
+     pick as (
+       select distinct on (t.root) t.root, pr.image_url
+         from tree t join prod pr on pr.category_id = t.id
+        where pr.image_url is not null
+        order by t.root, pr.in_stock desc, pr.sold_count desc nulls last, pr.published_at desc nulls last
+     )
+     select c.id, c.slug, c.name, c.image_url, c.parent_id,
+            case when c.image_url is null then pick.image_url end as product_image
+       from categories c left join pick on pick.root = c.id
+      where c.is_active order by c.position, c.name`,
   );
   // Categoria cuja mãe está oculta no admin também some (a árvore inteira abaixo dela).
   const active = new Set(rows.map((r) => r.id));
@@ -466,14 +480,19 @@ async function queryListings(filters: ShopFilters, withTotal: boolean, includePa
   const limit = filters.limit ? `limit ${Math.min(Math.max(Math.floor(filters.limit), 1), 200)}` : "";
   const offset = filters.offset ? `offset ${Math.max(Math.floor(filters.offset), 0)}` : "";
 
-  const rows = await sql.query<ListingRow>(
-    `select * from v_product_listing ${where} order by ${orderBy}, id ${limit} ${offset}`,
+  // O total vem na mesma consulta (count over()), sem uma segunda passada pela view. Só se a página vier vazia
+  // (offset além do fim) é que ele precisa de uma contagem à parte.
+  const rows = await sql.query<ListingRow & { total_count?: number }>(
+    `select *${withTotal ? ", count(*) over()::int as total_count" : ""} from v_product_listing ${where} order by ${orderBy}, id ${limit} ${offset}`,
     params,
   );
   let total = rows.length;
   if (withTotal) {
-    const [row] = await sql.query<{ n: number }>(`select count(*)::int as n from v_product_listing ${where}`, params);
-    total = Number(row?.n ?? 0);
+    if (rows.length > 0) total = Number(rows[0].total_count ?? rows.length);
+    else {
+      const [row] = await sql.query<{ n: number }>(`select count(*)::int as n from v_product_listing ${where}`, params);
+      total = Number(row?.n ?? 0);
+    }
   }
   const rawListings = rows.map(toListing);
   // O autocomplete já filtra visibilidade no SQL e não precisa da consulta

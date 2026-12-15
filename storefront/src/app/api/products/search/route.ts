@@ -18,6 +18,9 @@ export async function GET(request: Request) {
         price: product.price,
         compareAt: product.compareAt,
       })),
+    }, {
+      // Sugestões são públicas: a borda da Vercel guarda cada termo por 1 minuto (e serve o antigo enquanto renova).
+      headers: { "Cache-Control": "public, max-age=0, s-maxage=60, stale-while-revalidate=300" },
     });
   } catch {
     return NextResponse.json({ products: [] }, { status: 503 });

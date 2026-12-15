@@ -41,5 +41,8 @@ export const getPublicRelated = cachedCatalog(
 
 export const getMovedProductSlug = cachedCatalog((slug: string) => currentProductSlug(slug), "moved-slug-v1");
 
+/** Produtos do banner do topo da /loja (colagem de fotos). */
+export const getShopBannerProducts = cachedCatalog(() => getProductListings({ limit: 50 }), "shop-banner-v1");
+
 /** Página da /loja para uma combinação de filtros, ordem e página. */
 export const getShopData = cachedCatalog((state: ShopState) => loadShop(state), "shop-v1");
