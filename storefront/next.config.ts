@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+import bundleAnalyzer from "@next/bundle-analyzer";
+
+// `npm run analyze` liga o relatório de tamanho dos pacotes (fase 5). Fora dele não muda nada no build.
+const withBundleAnalyzer = bundleAnalyzer({ enabled: process.env.ANALYZE === "true", openAnalyzer: false });
 
 const nextConfig: NextConfig = {
   // Pasta de build configurável: permite subir uma segunda instância (testes) sem pisar na .next do servidor principal.
@@ -60,4 +64,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withBundleAnalyzer(nextConfig);

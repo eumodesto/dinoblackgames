@@ -1,0 +1,49 @@
+# Fase 5 do plano de performance (docs/Plano_Performance_Mobile.md): protege o ganho das fases 1 a 4.
+# Mede home, loja e um produto no site no ar, perfil celular, mediana de 3 rodadas.
+# Falha (X vermelho no commit) se o LCP passar de 4 s, o CLS de 0,1 ou o JavaScript comprimido de 260 KB.
+# Nota, FCP e TBT só avisam: variam muito entre rodadas. Orçamento em storefront/lighthouserc.json.
+# Os relatórios completos ficam como artefato da execução, por 30 dias.
+name: Lighthouse
+
+on:
+  # A Vercel avisa o GitHub quando um deploy termina; mede só os de produção que deram certo.
+  deployment_status:
+  # Toda segunda às 9h (Brasília), para acompanhar a tendência mesmo sem deploy.
+  schedule:
+    - cron: "0 12 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lighthouse
+  cancel-in-progress: true
+
+jobs:
+  lighthouse:
+    if: >-
+      github.event_name != 'deployment_status' ||
+      (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: storefront
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: storefront/lighthouserc.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # A Vercel marca "pronto" antes de o domínio terminar de virar; espera um pouco para medir a versão nova.
+      - if: github.event_name == 'deployment_status'
+        run: sleep 45
+      - run: npx -y @lhci/cli@0.15.x autorun
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-relatorios
+          path: storefront/lighthouse-relatorios
+          retention-days: 30

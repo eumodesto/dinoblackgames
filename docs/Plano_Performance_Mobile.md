@@ -275,3 +275,16 @@ Não feito:
   recomendado por acessibilidade, mas é uma mudança visível.
 - **Tabela pré-calculada:** os gatilhos precisam cobrir toda mudança de preço, estoque e promoção, senão a vitrine
   mostra valor errado. Começar com um job de conferência.
+
+## Fase 5 feita (15/12/2026, branch perf/fase-5)
+
+- **Lighthouse CI** (`.github/workflows/lighthouse.yml` + `storefront/lighthouserc.json`): sem PR no fluxo da loja,
+  roda após cada deploy de produção (evento `deployment_status` da Vercel), toda segunda 9h e sob demanda. Mede home,
+  loja e um produto no site no ar, perfil celular, mediana de 3 rodadas. Falha com LCP > 4 s, CLS > 0,1 ou JS
+  comprimido > 260 KB; avisa com nota < 70, FCP > 2 s e TBT > 800 ms. Relatórios ficam 30 dias como artefato.
+- **Linha de base (15/12, Lighthouse 12 local):** nota 63–91, LCP 2,3–2,9 s, CLS 0, JS 199–221 KB comprimido.
+- **Speed Insights:** `<SpeedInsights />` no layout. Só coleta depois de ligado no painel da Vercel (aba Speed Insights).
+- **Bundle analyzer:** `npm run analyze` (pasta `.next-analyze`, relatório em `analyze/client.html`).
+- Removido `@paper-design/shaders-react` (sem uso desde a fase 4).
+- **Achado:** a /loja tem TBT alto e instável (0,5 a 2,3 s), com ~1,2 s de layout/estilo e DOM de 1.227 nós. Próximo alvo.
+- **Não validado:** `npm run analyze` (build não rodado) e o disparo real do workflow no GitHub.

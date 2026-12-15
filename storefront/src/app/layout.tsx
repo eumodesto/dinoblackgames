@@ -8,6 +8,7 @@ import { Suspense } from "react";
 import { CouponLinkCapture } from "@/components/CouponLinkCapture";
 import { AnalyticsTracker } from "@/components/AnalyticsTracker";
 import { MobileZoomLock } from "@/components/MobileZoomLock";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { TrackingScripts } from "@/components/TrackingScripts";
 import { getPublicTracking } from "@/lib/server/tracking-settings";
 import "./globals.css";
@@ -73,6 +74,8 @@ export default async function RootLayout({
             <CouponLinkCapture />
             <Suspense fallback={null}><AnalyticsTracker /></Suspense>
           </CartProvider>
+          {/* Core Web Vitals de visitantes reais (fase 5). Só envia dados no deploy da Vercel com Speed Insights ligado. */}
+          <SpeedInsights />
         </ThemeProvider>
       </body>
     </html>

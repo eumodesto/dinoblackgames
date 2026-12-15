@@ -45,3 +45,7 @@ next-env.d.ts
 .vercel
 .env*
 .importacao/
+
+# relatórios do Lighthouse CI (fase 5)
+/lighthouse-relatorios/
+/.lighthouseci/
