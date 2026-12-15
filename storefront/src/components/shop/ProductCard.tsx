@@ -47,7 +47,7 @@ export function ShopProductCard({ product, priority = false }: { product: ShopIt
           )}
         </div>
 
-        <h3 className="mt-3 line-clamp-2 min-h-[2.75rem] text-sm font-extrabold leading-snug text-dino-black sm:text-[15px]">
+        <h3 className="mt-3 line-clamp-2 h-[2lh] text-sm font-extrabold leading-snug text-dino-black sm:text-[15px]">
           {product.name}
         </h3>
 
