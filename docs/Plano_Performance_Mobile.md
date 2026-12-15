@@ -242,6 +242,24 @@ Não feito, por decisão de custo/benefício com o volume atual (356 produtos, 1
 4. `/api/account/me` sem a segunda ida ao Supabase Auth, e área do cliente com o rastreio via `after()`.
 5. Decidir sobre as fontes: carregá-las com `next/font` ou tirar a declaração.
 
+**Fase 4 feita** (branch `perf/fase-4`):
+- Rodapé sem WebGL: o `FlutedGlass` virou um `repeating-linear-gradient` medido pixel a pixel contra o shader (faixas
+  de 44 px no celular e 34 px no desktop; tom médio igual a ±3 níveis de 255). Sai o pacote
+  `@paper-design/shaders-react` do navegador e o contexto WebGL de toda página.
+- Ícones: 5 dos 8 já usavam `LazyMotion` + `domMin` + `m`; os 3 do cabeçalho (sol, sol/lua, usuário) usavam o
+  `motion` completo e puxavam a biblioteca inteira. Agora seguem o mesmo padrão.
+- `/api/account/me`: uma ida ao Supabase Auth por página, não duas (`customerFromUser`).
+- JavaScript baixado na página "Sobre" (sem compressão): 882 KB → 608 KB (-31%).
+
+Não feito:
+- Rastreio da área do cliente com `after()`: não há cron de rastreio; abrir o pedido é o que atualiza. Com `after()`
+  o cliente veria o status antigo justamente quando quer saber onde está a encomenda. A consulta já é pulada se a
+  última tiver menos de 15 minutos.
+- Cabeçalho como Server Component: o ganho que sobrava (motion) foi resolvido nos ícones; reescrever o cabeçalho
+  tem risco alto para pouco ganho.
+- Fontes: "Nunito Sans" e "Rubik" são declaradas mas nunca carregadas; o cliente vê a fonte do sistema (quem tem a
+  fonte instalada vê a da marca). Carregar com `next/font` muda a aparência do site: decisão de design pendente.
+
 ### Fase 5: proteger o ganho (contínuo)
 - Lighthouse CI com orçamento (JS inicial, LCP) em cada PR.
 - Speed Insights acompanhado por semana, com metas por página.

@@ -1,6 +1,6 @@
 import { rateLimit } from "@/lib/server/rate-limit";
 import { handle, json, readJson } from "@/lib/server/api";
-import { getCustomer } from "@/lib/server/customer-area";
+import { customerFromUser, getCustomer } from "@/lib/server/customer-area";
 import { CustomerError, updateCustomer } from "@/lib/server/customers";
 import { currentUserRefreshing } from "@/lib/server/supabase-auth";
 
@@ -9,7 +9,8 @@ export async function GET() {
     // Renova a sessão vencida: o cabeçalho de todas as páginas pergunta aqui se o cliente está logado.
     const user = await currentUserRefreshing();
     if (!user) return json({ user: null });
-    const customer = await getCustomer();
+    // Reaproveita o usuário já obtido: uma ida ao Supabase Auth por página, não duas.
+    const customer = await customerFromUser(user);
     const name = customer?.name || (typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name : "");
     return json({ user: { id: user.id, email: user.email, name, confirmed: Boolean(user.email_confirmed_at) } });
   });

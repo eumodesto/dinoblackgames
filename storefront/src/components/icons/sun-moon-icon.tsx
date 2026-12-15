@@ -2,10 +2,11 @@
 // Author: dmytro (@pqoqubbw)
 // License: MIT. Source: https://github.com/pqoqubbw/icons
 // Requires: motion, a `cn` helper at @/lib/utils
+// LazyMotion + domMin + m: só o pacote mínimo de animação, em vez da biblioteca inteira (como os demais ícones).
 "use client";
 
 import type { Variants } from "motion/react";
-import { motion, useAnimation } from "motion/react";
+import { LazyMotion, domMin, m, useAnimation } from "motion/react";
 import type { HTMLAttributes } from "react";
 import { forwardRef, useCallback, useImperativeHandle, useRef } from "react";
 
@@ -93,44 +94,46 @@ const SunMoonIcon = forwardRef<SunMoonIconHandle, SunMoonIconProps>(
         onMouseLeave={handleMouseLeave}
         {...props}
       >
-        <svg
-          fill="none"
-          height={size}
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="2"
-          viewBox="0 0 24 24"
-          width={size}
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <motion.g
-            animate={sunControls}
-            initial="normal"
-            variants={SUN_VARIANTS}
+        <LazyMotion features={domMin} strict>
+          <svg
+            fill="none"
+            height={size}
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width={size}
+            xmlns="http://www.w3.org/2000/svg"
           >
-            <path d="M12 8a2.83 2.83 0 0 0 4 4 4 4 0 1 1-4-4" />
-          </motion.g>
-          {[
-            "M12 2v2",
-            "M12 20v2",
-            "m4.9 4.9 1.4 1.4",
-            "m17.7 17.7 1.4 1.4",
-            "M2 12h2",
-            "M20 12h2",
-            "m6.3 17.7-1.4 1.4",
-            "m19.1 4.9-1.4 1.4",
-          ].map((d, index) => (
-            <motion.path
-              animate={moonControls}
-              custom={index + 1}
-              d={d}
+            <m.g
+              animate={sunControls}
               initial="normal"
-              key={d}
-              variants={MOON_VARIANTS}
-            />
-          ))}
-        </svg>
+              variants={SUN_VARIANTS}
+            >
+              <path d="M12 8a2.83 2.83 0 0 0 4 4 4 4 0 1 1-4-4" />
+            </m.g>
+            {[
+              "M12 2v2",
+              "M12 20v2",
+              "m4.9 4.9 1.4 1.4",
+              "m17.7 17.7 1.4 1.4",
+              "M2 12h2",
+              "M20 12h2",
+              "m6.3 17.7-1.4 1.4",
+              "m19.1 4.9-1.4 1.4",
+            ].map((d, index) => (
+              <m.path
+                animate={moonControls}
+                custom={index + 1}
+                d={d}
+                initial="normal"
+                key={d}
+                variants={MOON_VARIANTS}
+              />
+            ))}
+          </svg>
+        </LazyMotion>
       </div>
     );
   },

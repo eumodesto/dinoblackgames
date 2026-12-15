@@ -14,6 +14,13 @@ export type Customer = { id: string; email: string; name: string; phone: string 
 /** Cliente da sessão. Conta bloqueada no painel (is_active = false) não entra na área do cliente. */
 export async function getCustomer(): Promise<Customer | null> {
   const user = await currentUser().catch(() => null);
+  return customerFromUser(user);
+}
+
+type AuthUser = { id: string; email?: string; email_confirmed_at?: string | null; user_metadata?: Record<string, unknown> };
+
+/** Monta o cliente a partir de um usuário do Supabase Auth já obtido (sem perguntar ao Auth de novo). */
+export async function customerFromUser(user: AuthUser | null | undefined): Promise<Customer | null> {
   if (!user?.id) return null;
   const meta = user.user_metadata ?? {};
   let profile: { full_name: string | null; phone: string | null; is_active: boolean | null; created_at: string | Date | null } | undefined;

@@ -2,10 +2,11 @@
 // Author: dmytro (@pqoqubbw)
 // License: MIT. Source: https://github.com/pqoqubbw/icons
 // Requires: motion, a `cn` helper at @/lib/utils
+// LazyMotion + domMin + m: só o pacote mínimo de animação, em vez da biblioteca inteira (como os demais ícones).
 "use client";
 
 import type { Variants } from "motion/react";
-import { motion, useAnimation } from "motion/react";
+import { LazyMotion, domMin, m, useAnimation } from "motion/react";
 import type { HTMLAttributes } from "react";
 import { forwardRef, useCallback, useImperativeHandle, useRef } from "react";
 
@@ -84,35 +85,37 @@ const UserIcon = forwardRef<UserIconHandle, UserIconProps>(
         onMouseLeave={handleMouseLeave}
         {...props}
       >
-        <svg
-          fill="none"
-          height={size}
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="2"
-          viewBox="0 0 24 24"
-          width={size}
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <motion.circle
-            animate={controls}
-            cx="12"
-            cy="8"
-            r="5"
-            variants={CIRCLE_VARIANT}
-          />
+        <LazyMotion features={domMin} strict>
+          <svg
+            fill="none"
+            height={size}
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width={size}
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <m.circle
+              animate={controls}
+              cx="12"
+              cy="8"
+              r="5"
+              variants={CIRCLE_VARIANT}
+            />
 
-          <motion.path
-            animate={controls}
-            d="M20 21a8 8 0 0 0-16 0"
-            transition={{
-              delay: 0.2,
-              duration: 0.4,
-            }}
-            variants={PATH_VARIANT}
-          />
-        </svg>
+            <m.path
+              animate={controls}
+              d="M20 21a8 8 0 0 0-16 0"
+              transition={{
+                delay: 0.2,
+                duration: 0.4,
+              }}
+              variants={PATH_VARIANT}
+            />
+          </svg>
+        </LazyMotion>
       </div>
     );
   },
