@@ -80,7 +80,7 @@ export const EMAIL_TEMPLATES: EmailTemplateMeta[] = [
   { key: "order_refunded", audience: "customer", label: "Estorno realizado", when: "Quando o pedido passa para “Estornado”.",
     defaults: t({ name: "Estorno realizado", subject: "Estorno do pedido {{order_number}} realizado", title: "Estorno realizado",
       body: "<p>Olá, {{name}}. O estorno do pedido <strong>{{order_number}}</strong> foi realizado no valor de <strong>{{total}}</strong>.</p><p>O prazo para o valor aparecer depende do banco ou da operadora do cartão. No Pix, costuma ser imediato.</p>", ...ORDER_BTN }) },
-  { key: "order_status_update", audience: "customer", label: "Atualização do pedido (status personalizados)", when: "Quando o pedido entra num status personalizado com “Avisar o cliente por e-mail” ligado (Configurações → Status do pedido). O título e a descrição vêm do status: {{status_title}} e {{status_description}}.",
+  { key: "order_status_update", audience: "customer", label: "Atualização do pedido (status personalizados)", when: "Quando a equipe muda o pedido para um status personalizado ou para uma etapa sem template próprio, como “Devolvido” (Configurações → Status do pedido). O título e a descrição vêm do status: {{status_title}} e {{status_description}}.",
     defaults: t({ name: "Atualização do pedido", subject: "Pedido {{order_number}}: {{status_title}}", title: "{{status_title}}",
       body: "<p>Olá, {{name}}. O pedido <strong>{{order_number}}</strong> foi atualizado.</p><p>{{status_description}}</p>", showItems: true, ...ORDER_BTN }) },
   { key: "used_request_received", audience: "customer", label: "Avaliação de usado recebida", when: "Quando o cliente envia um usado para avaliação (Projeto Drop).",

@@ -1,6 +1,6 @@
 import "server-only";
 import { brl } from "@/lib/checkout-types";
-import { CUSTOM_STATUS_TEMPLATE, customerView, resolveStatus } from "@/lib/order-status-config";
+import { customerView, resolveStatus, statusChangeEmail } from "@/lib/order-status-config";
 import { getStatusConfig } from "./order-status-config";
 import { customStatusSupported } from "./status-support";
 import { EVENT_INFO, type StoreEvent } from "@/lib/store-events";
@@ -133,23 +133,25 @@ export async function resendCustomerEmail(orderNumber: string, template: string,
 }
 
 /**
- * E-mail de um status personalizado: o template padrão "Atualização do pedido" (Configurações → E-mails) recebe o título e a
- * descrição do status; o assunto próprio do status, se houver, substitui o do template.
+ * E-mail ao cliente quando a equipe muda o status. Status do sistema: o template da etapa (Configurações → E-mails); etapa sem
+ * template próprio (ex.: "Devolvido") e status personalizado: o "Atualização do pedido" com o título e a descrição do status.
+ * O assunto próprio do status personalizado, se houver, substitui o do template.
  */
-export async function notifyCustomStatus(orderNumber: string, code: string, extra: NotifyExtra = {}): Promise<void> {
+export async function notifyStatusEmail(orderNumber: string, code: string, extra: NotifyExtra = {}): Promise<void> {
   try {
     const [snapshot, config] = await Promise.all([loadSnapshot(orderNumber), getStatusConfig()]);
-    const def = config.statuses.find((d) => d.code === code && !d.system);
+    const def = config.statuses.find((d) => d.code === code);
     if (!snapshot?.email || !def) return;
-    const variables = await variablesFor({ ...snapshot, customStatus: code }, extra);
-    await sendTransactionalEmail({ to: snapshot.email, template: CUSTOM_STATUS_TEMPLATE, variables, items: snapshot.items, totals: snapshot.totals, subject: def.emailSubject || undefined });
+    const mail = statusChangeEmail(def);
+    const variables = await variablesFor({ ...snapshot, customStatus: def.system ? null : code }, extra);
+    await sendTransactionalEmail({ to: snapshot.email, template: mail.template, variables, items: snapshot.items, totals: snapshot.totals, subject: mail.subject });
   } catch (e) {
     console.error(`[notify] status ${code} ${orderNumber}:`, e instanceof Error ? e.message : e);
   }
 }
 
-export function notifyCustomStatusLater(orderNumber: string, code: string, extra: NotifyExtra = {}) {
-  later(() => notifyCustomStatus(orderNumber, code, extra));
+export function notifyStatusEmailLater(orderNumber: string, code: string, extra: NotifyExtra = {}) {
+  later(() => notifyStatusEmail(orderNumber, code, extra));
 }
 
 /** Dispara a notificação sem prender a resposta ao cliente. */

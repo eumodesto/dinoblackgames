@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { TONE_CLASS, type StatusTone } from "@/lib/order-status";
 
-export type QuickChoice = { code: string; label: string; tone: StatusTone; base: string; custom: boolean; email: boolean };
+export type QuickChoice = { code: string; label: string; tone: StatusTone; base: string; custom: boolean; email: boolean; /** Sai de "Cancelado": reabre o pedido. */ reopen?: boolean };
 
 /** Mudanças que mexem em dinheiro ou estoque pedem confirmação (e aceitam um motivo, que vai no histórico e nos avisos). */
 const CONFIRM: Record<string, string> = {
@@ -14,6 +14,10 @@ const CONFIRM: Record<string, string> = {
   returned: "Marca o pedido como devolvido.",
   exchange_requested: "Abre o fluxo de troca do pedido.",
 };
+
+/** Pedido cancelado que o cliente pagou por fora ou depois do prazo. */
+const REOPEN = "Reabre o pedido cancelado: os itens voltam a sair do estoque. Se algum já foi vendido, a mudança é recusada.";
+const confirmText = (c: QuickChoice) => (c.reopen ? REOPEN : c.custom ? undefined : CONFIRM[c.base]);
 
 const DOT: Record<StatusTone, string> = { wait: "bg-amber-400", info: "bg-sky-400", ok: "bg-emerald-400", bad: "bg-red-400" };
 
@@ -81,7 +85,7 @@ export function OrderQuickStatus({ orderId, number, label, tone, choices }: { or
   }
 
   const current = shown ?? { label, tone };
-  const pick = (c: QuickChoice) => (CONFIRM[c.base] && !c.custom ? setConfirm(c) : apply(c));
+  const pick = (c: QuickChoice) => (confirmText(c) ? setConfirm(c) : apply(c));
 
   return (
     <>
@@ -99,7 +103,7 @@ export function OrderQuickStatus({ orderId, number, label, tone, choices }: { or
           {confirm ? (
             <div className="grid gap-2.5 p-2">
               <p className="text-xs font-bold text-white">Mudar para “{confirm.label}”?</p>
-              <p className="text-xs leading-5 text-zinc-400">{CONFIRM[confirm.base]}</p>
+              <p className="text-xs leading-5 text-zinc-400">{confirmText(confirm)}</p>
               <input data-first value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Motivo (opcional)"
                 className="h-10 rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-xs text-white outline-none focus:border-dino-red"
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); apply(confirm, reason); } }} />

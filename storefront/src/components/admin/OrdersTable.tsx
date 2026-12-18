@@ -42,7 +42,8 @@ export function OrdersTable({ rows }: { rows: OrderRowView[] }) {
     return first.choices.filter((c) => rest.every((r) => r.choices.some((x) => x.code === c.code)));
   }, [chosen]);
   const choice = common.find((c) => c.code === target) ?? null;
-  const risky = choice && !choice.custom ? RISKY[choice.base] : undefined;
+  const reopen = Boolean(choice && chosen.some((r) => r.choices.some((x) => x.code === choice.code && x.reopen)));
+  const risky = reopen ? "reabrir pedidos cancelados (os itens voltam a sair do estoque) entre" : choice && !choice.custom ? RISKY[choice.base] : undefined;
 
   const toggle = (id: string) => { setResult(null); setSelected((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; }); };
   const toggleAll = () => { setResult(null); setSelected(allOn ? new Set() : new Set(rows.map((r) => r.id))); };

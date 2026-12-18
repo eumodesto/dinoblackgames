@@ -6,7 +6,7 @@ import { decodeEntities } from "@/lib/html-entities";
 import { isLegacySql } from "@/lib/legacy-orders";
 import { EXTENDED_STATUSES, ORDER_TRANSITIONS, isOrderStatus, statusLabel } from "@/lib/order-status";
 import { STATUS_EVENT } from "@/lib/store-events";
-import { notifyLater, notifyCustomStatusLater } from "./notify";
+import { notifyLater, notifyStatusEmailLater } from "./notify";
 import { customStatusSupported, extendedStatusesSupported } from "./status-support";
 import { getStatusConfig } from "./order-status-config";
 import { resolveStatus, statusChoices } from "@/lib/order-status-config";
@@ -1044,6 +1044,8 @@ async function updateOrderStatusImpl(orderId: string, target: string, actorId?: 
     if (newStatus === "cancelled") {
       await sql.query("select cancel_order($1::uuid, $2)", [orderId, reason ?? "Cancelado pela equipe"]);
     } else if (newStatus === "paid") {
+      // Cancelado que foi pago por fora: reserva o estoque de novo e volta a "Pagamento pendente", que é o que a rotina aceita.
+      if (from === "cancelled") await reopenCancelledOrder(orderId, order.number, actorId);
       // Pagamento confirmado à mão (ex.: Pix conferido no banco): usa a rotina do banco, que baixa o estoque e cria a remessa.
       await sql.query("select confirm_payment($1::uuid, 'manual', null)", [orderId]);
     } else {
@@ -1067,15 +1069,56 @@ async function updateOrderStatusImpl(orderId: string, target: string, actorId?: 
     [actorId ?? null, orderId, JSON.stringify({ from: current.code, to: def.code, reason: reason ?? null })],
   );
 
-  // Cliente, equipe e webhooks são avisados depois da resposta. Personalizado: o e-mail é o "Atualização do pedido"
-  // (se ligado no status) e, se a etapa mudou, os webhooks e a equipe recebem o evento da etapa sem o e-mail do sistema.
+  // Toda mudança de status avisa o cliente por e-mail: o template da etapa (status do sistema) ou o "Atualização do pedido"
+  // (personalizado, ou etapa sem template próprio). Se a etapa mudou, a equipe e os webhooks recebem o evento, sem repetir o e-mail.
   const event = changesStage ? STATUS_EVENT[newStatus] : undefined;
-  if (def.system) {
-    if (event) notifyLater(event, order.number, { reason });
-  } else {
-    if (event) notifyLater(event, order.number, { reason, skipCustomerEmail: def.notifyEmail });
-    if (def.notifyEmail) notifyCustomStatusLater(order.number, def.code, { reason });
+  if (event) notifyLater(event, order.number, { reason, skipCustomerEmail: true });
+  notifyStatusEmailLater(order.number, def.code, { reason });
+}
+
+/**
+ * Reabre um pedido cancelado para receber o pagamento: confere se os itens ainda estão livres, reserva o estoque de novo
+ * e volta o pedido (e o último pagamento vencido) para pendente. Tudo num comando só, para não ficar pela metade.
+ */
+async function reopenCancelledOrder(orderId: string, number: string, actorId?: string) {
+  const sql = await getSql();
+  const items = await sql.query<{ name: string; quantity: number; unit_id: string | null; unit_status: string | null; key: string | null; available: number | null }>(
+    `select coalesce(oi.snapshot->>'name', 'Item') as name, oi.quantity, oi.unit_id, u.status::text as unit_status,
+            case when oi.unit_id is null then oi.variant_id::text || ':' || coalesce(oi.snapshot->>'locationId', '') end as key,
+            (l.on_hand - l.reserved)::int as available
+       from order_items oi
+       left join inventory_units u on u.id = oi.unit_id
+       left join inventory_levels l on oi.unit_id is null and l.variant_id = oi.variant_id
+                                    and l.location_id = nullif(oi.snapshot->>'locationId', '')::uuid
+      where oi.order_id = $1::uuid`, [orderId]);
+  const wanted = new Map<string, number>();
+  for (const it of items) {
+    if (it.unit_id) {
+      if (it.unit_status !== "disponivel") throw new OrderStatusError(`“${it.name}” não está mais disponível (a unidade já foi vendida ou reservada). Ajuste o estoque antes de marcar como pago.`);
+      continue;
+    }
+    if (it.key === null || it.available === null) throw new OrderStatusError(`Não achei o estoque de “${it.name}”. Ajuste o estoque antes de marcar como pago.`);
+    const need = (wanted.get(it.key) ?? 0) + Number(it.quantity);
+    wanted.set(it.key, need);
+    if (need > Number(it.available)) throw new OrderStatusError(`Estoque insuficiente de “${it.name}” para reabrir o pedido (${it.available} livre). Ajuste o estoque antes de marcar como pago.`);
   }
+  await sql.query(
+    `with items as (select * from order_items where order_id = $1::uuid),
+     units as (update inventory_units u set status = 'reservado' from items i where u.id = i.unit_id and u.status = 'disponivel' returning u.id),
+     wanted as (select variant_id, nullif(snapshot->>'locationId', '')::uuid as loc, sum(quantity)::int as qty from items where unit_id is null group by 1, 2),
+     levels as (update inventory_levels l set reserved = l.reserved + w.qty, updated_at = now() from wanted w
+                where l.variant_id = w.variant_id and l.location_id = w.loc returning l.variant_id),
+     moves as (insert into inventory_movements (unit_id, variant_id, location_id, type, quantity, reason, order_id, actor_id)
+               select i.unit_id, case when i.unit_id is null then i.variant_id end, case when i.unit_id is null then nullif(i.snapshot->>'locationId', '')::uuid end,
+                      'reserva', i.quantity, 'reabertura ' || $2, $1::uuid, $3::uuid from items i returning 1),
+     pay as (update payments set status = 'pending'
+             where id = (select id from payments where order_id = $1::uuid and status in ('expired', 'failed') order by created_at desc limit 1)
+               and not exists (select 1 from payments where order_id = $1::uuid and status in ('pending', 'authorized', 'paid')) returning 1),
+     ev as (insert into order_events (order_id, type, from_status, to_status, message, actor_id)
+            values ($1::uuid, 'status_changed', 'cancelled', 'pending_payment', 'Pedido reaberto pela equipe para registrar o pagamento', $3::uuid) returning 1)
+     update orders set status = 'pending_payment', cancelled_at = null, cancel_reason = null where id = $1::uuid and status = 'cancelled'`,
+    [orderId, number, actorId ?? null],
+  );
 }
 
 export type AdminShipmentInput = {

@@ -53,7 +53,10 @@ export const TONE_CLASS: Record<StatusTone, string> = {
   info: "bg-sky-500/10 text-sky-300 border-sky-500/30",
 };
 
-/** Para onde o admin pode mover cada status. Cancelado e estornado são finais. */
+/**
+ * Para onde o admin pode mover cada status. Estornado é final. Cancelado só volta para "Pagamento aprovado": o cliente pagou
+ * por fora (ou depois do prazo) e a equipe confirma à mão; o estoque é reservado de novo antes de baixar.
+ */
 export const ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
   pending_payment: ["paid", "payment_failed", "cancelled"],
   payment_failed: ["pending_payment", "paid", "cancelled"],
@@ -64,7 +67,7 @@ export const ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
   exchange_requested: ["preparing", "delivered", "returned", "refunded"],
   returned: ["refunded"],
   refunded: [],
-  cancelled: [],
+  cancelled: ["paid"],
 };
 
 export const isOrderStatus = (value: unknown): value is OrderStatus => typeof value === "string" && (ORDER_STATUSES as readonly string[]).includes(value);

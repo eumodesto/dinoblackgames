@@ -138,7 +138,15 @@ export function normalizeStatusConfig(raw: unknown): StatusConfig {
   return { statuses: out.map((d, i) => ({ ...d, position: i })) };
 }
 
-/** Status efetivo de um pedido: o personalizado (se existir e for da mesma etapa) ou o do sistema. */
+/**
+ * E-mail que o cliente recebe quando o pedido entra neste status (toda mudança feita pela equipe avisa o cliente).
+ * Sistema: o template da etapa; sem template próprio, o "Atualização do pedido". Personalizado: "Atualização do pedido".
+ */
+export function statusChangeEmail(def: StatusDef): { template: string; subject?: string } {
+  if (def.system) return { template: SYSTEM_EMAIL_TEMPLATE[def.base] ?? CUSTOM_STATUS_TEMPLATE };
+  return { template: CUSTOM_STATUS_TEMPLATE, subject: def.emailSubject || undefined };
+}
+
 /**
  * Template do e-mail do status atual (reenvio manual pelo painel). Personalizado: "Atualização do pedido" com o título, a
  * descrição e o assunto próprio do status. Sistema: o template da etapa; aguardando pagamento = "Pedido recebido".
@@ -150,6 +158,7 @@ export function statusEmailTemplate(config: StatusConfig, status: string, custom
   return template ? { template, label: def.label } : null;
 }
 
+/** Status efetivo de um pedido: o personalizado (se existir e for da mesma etapa) ou o do sistema. */
 export function resolveStatus(config: StatusConfig, status: string, custom?: string | null): StatusDef {
   const base = isOrderStatus(status) ? status : "pending_payment";
   const c = custom ? config.statuses.find((d) => d.code === custom && !d.system && d.base === base) : undefined;

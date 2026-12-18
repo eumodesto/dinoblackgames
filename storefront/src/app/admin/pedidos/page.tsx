@@ -4,7 +4,7 @@ import { ViewTabs, type ViewTab } from "@/components/admin/ViewTabs";
 import Link from "next/link";
 import { OrdersFilters } from "@/components/admin/OrdersFilters";
 import { EXTENDED_STATUSES } from "@/lib/order-status";
-import { CUSTOM_STATUS_TEMPLATE, SYSTEM_EMAIL_TEMPLATE, resolveStatus, statusChoices, type StatusDef } from "@/lib/order-status-config";
+import { resolveStatus, statusChangeEmail, statusChoices, type StatusDef } from "@/lib/order-status-config";
 import { customStatusSupported, extendedStatusesSupported } from "@/lib/server/status-support";
 import { getStatusConfig } from "@/lib/server/order-status-config";
 import { getEmailTemplates } from "@/lib/server/email";
@@ -64,11 +64,9 @@ async function statusFilter(value: string) {
   return (EXTENDED_STATUSES as readonly string[]).includes(value) && !(await extendedStatusesSupported()) ? "" : value;
 }
 
-/** Status escolhido avisa o cliente por e-mail? (template do sistema ligado, ou personalizado com aviso). */
+/** Status escolhido avisa o cliente por e-mail? Sempre, a não ser que o template esteja desligado em Configurações → E-mails. */
 function sendsEmail(def: StatusDef, enabled: Record<string, boolean>) {
-  if (!def.system) return def.notifyEmail && enabled[CUSTOM_STATUS_TEMPLATE] !== false;
-  const key = SYSTEM_EMAIL_TEMPLATE[def.base];
-  return Boolean(key && enabled[key] !== false);
+  return enabled[statusChangeEmail(def).template] !== false;
 }
 
 export default async function AdminOrdersPage({ searchParams }: { searchParams?: Promise<SearchParams> }) {
@@ -122,7 +120,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams?:
         <OrdersTable rows={orders.map((o): OrderRowView => {
           const def = resolveStatus(config, o.status, o.customStatus);
           const choices: QuickChoice[] = statusChoices(config, o.status, o.customStatus, { extended, customSupported })
-            .map((c) => ({ code: c.code, label: c.label, tone: c.tone, base: c.base, custom: !c.system, email: sendsEmail(c, enabled) }));
+            .map((c) => ({ code: c.code, label: c.label, tone: c.tone, base: c.base, custom: !c.system, email: sendsEmail(c, enabled), reopen: o.status === "cancelled" }));
           return { id: o.id, number: o.number, customerName: o.customerName, customerEmail: o.customerEmail, total: o.total, itemCount: o.itemCount, images: o.images, placedAt: o.placedAt, status: { label: def.label, tone: def.tone }, choices };
         })} />
       )}

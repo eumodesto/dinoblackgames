@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ORDER_STATUS_LABEL, TONE_CLASS, type StatusTone } from "@/lib/order-status";
 import {
-  CUSTOM_BASES, CUSTOM_STATUS_TEMPLATE, DEFAULT_CUSTOMER_COPY, SYSTEM_EMAIL_TEMPLATE, TONES, customCode, normalizeStatusConfig,
+  CUSTOM_BASES, DEFAULT_CUSTOMER_COPY, SYSTEM_EMAIL_TEMPLATE, TONES, customCode, normalizeStatusConfig,
   type StatusDef,
 } from "@/lib/order-status-config";
 import { AdminSelect } from "./AdminSelect";
@@ -106,7 +106,7 @@ export default function OrderStatusesManager() {
   if (!loaded) return <section className={card}><p className="text-sm text-zinc-500">Carregando status…</p></section>;
 
   const editor = (d: StatusDef) => {
-    const template = d.system ? SYSTEM_EMAIL_TEMPLATE[d.base] : CUSTOM_STATUS_TEMPLATE;
+    const ownTemplate = d.system && Boolean(SYSTEM_EMAIL_TEMPLATE[d.base]);
     return (
       <div className="grid gap-4 border-t border-zinc-800 p-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="grid gap-4">
@@ -147,11 +147,8 @@ export default function OrderStatusesManager() {
           {!d.system && (
             <div className="grid gap-2 sm:grid-cols-2">
               <Switch checked={d.visibleToCustomer} onChange={(v) => patch(d.code, { visibleToCustomer: v })} label="Mostrar ao cliente" hint={`Desligado, o cliente continua vendo “${ORDER_STATUS_LABEL[d.base]}”. Útil para etapas internas.`} />
-              <Switch checked={d.notifyEmail} onChange={(v) => patch(d.code, { notifyEmail: v })} label="Avisar o cliente por e-mail" hint="Envia o template “Atualização do pedido” com o título e a descrição acima." />
-              {d.notifyEmail && (
-                <label className="block sm:col-span-2"><span className={lbl}>Assunto do e-mail (opcional)</span>
-                  <input className={input} value={d.emailSubject} maxLength={200} onChange={(e) => patch(d.code, { emailSubject: e.target.value })} placeholder="Vazio = assunto do template (Pedido {{order_number}}: {{status_title}})" /></label>
-              )}
+              <label className="block sm:col-span-2"><span className={lbl}>Assunto do e-mail (opcional)</span>
+                <input className={input} value={d.emailSubject} maxLength={200} onChange={(e) => patch(d.code, { emailSubject: e.target.value })} placeholder="Vazio = assunto do template (Pedido {{order_number}}: {{status_title}})" /></label>
               <Switch checked={d.active} onChange={(v) => patch(d.code, { active: v })} label="Status ativo" hint="Desativado, some das opções de mudança; pedidos que já estão nele mantêm o nome." />
             </div>
           )}
@@ -166,11 +163,7 @@ export default function OrderStatusesManager() {
           </div>
           <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4 text-xs leading-5 text-zinc-400">
             <p className="font-bold text-white">E-mail</p>
-            {template ? (
-              <p className="mt-1">{d.system ? "Usa o template próprio deste status." : d.notifyEmail ? "Usa o template padrão “Atualização do pedido”." : "Nenhum e-mail é enviado."} O layout, o botão e a lista de produtos ficam em <Link href="/admin/configuracoes/integracoes/email" className="font-bold text-dino-red hover:underline">Configurações → E-mails</Link>.</p>
-            ) : (
-              <p className="mt-1">Este status não envia e-mail ao cliente.</p>
-            )}
+            <p className="mt-1">{ownTemplate ? "O cliente recebe o template próprio deste status sempre que o pedido entra nele." : "O cliente recebe o template padrão “Atualização do pedido” sempre que o pedido entra neste status."} O layout, o botão e a lista de produtos ficam em <Link href="/admin/configuracoes/integracoes/email" className="font-bold text-dino-red hover:underline">Configurações → E-mails</Link>.</p>
           </div>
           {!d.system && (
             <button type="button" onClick={() => { if (window.confirm(`Excluir o status “${d.label}”? Pedidos que estão nele passam a mostrar “${ORDER_STATUS_LABEL[d.base]}”.`)) remove(d.code); }}
@@ -183,7 +176,6 @@ export default function OrderStatusesManager() {
 
   const row = (d: StatusDef, grip?: React.ReactNode) => {
     const expanded = open === d.code;
-    const email = d.system ? Boolean(SYSTEM_EMAIL_TEMPLATE[d.base]) : d.notifyEmail;
     return (
       <>
         <div className="flex items-center gap-3 p-3">
@@ -194,7 +186,7 @@ export default function OrderStatusesManager() {
             {!d.system && <span className="text-[11px] text-zinc-500">na etapa <strong className="text-zinc-300">{ORDER_STATUS_LABEL[d.base]}</strong></span>}
             <span className="min-w-0 flex-1 truncate text-xs text-zinc-500">{d.customerTitle}</span>
             <span className="flex items-center gap-1.5 text-[11px]">
-              {email && <span className="rounded-full bg-zinc-800 px-2 py-0.5 font-semibold text-zinc-300" title="Envia e-mail ao cliente">✉ e-mail</span>}
+              <span className="rounded-full bg-zinc-800 px-2 py-0.5 font-semibold text-zinc-300" title="Envia e-mail ao cliente">✉ e-mail</span>
               {!d.system && !d.visibleToCustomer && <span className="rounded-full bg-zinc-800 px-2 py-0.5 font-semibold text-zinc-400">interno</span>}
               {!d.system && !d.active && <span className="rounded-full bg-zinc-800 px-2 py-0.5 font-semibold text-zinc-500">inativo</span>}
             </span>

@@ -8,7 +8,7 @@ import { AdminSelect } from "./AdminSelect";
 const NEEDS_REASON = new Set(["cancelled", "exchange_requested", "refunded", "returned"]);
 
 /** Mudança de status no detalhe do pedido. As opções vêm do servidor (Configurações → Status do pedido). */
-export function OrderStatusActions({ orderId, currentLabel, choices, extendedSupported }: { orderId: string; currentLabel: string; choices: QuickChoice[]; extendedSupported: boolean }) {
+export function OrderStatusActions({ orderId, currentLabel, cancelled = false, choices, extendedSupported }: { orderId: string; currentLabel: string; cancelled?: boolean; choices: QuickChoice[]; extendedSupported: boolean }) {
   const router = useRouter();
   const [status, setStatus] = useState("");
   const [reason, setReason] = useState("");
@@ -21,6 +21,7 @@ export function OrderStatusActions({ orderId, currentLabel, choices, extendedSup
   async function save() {
     if (!target) return;
     if (!target.custom && target.base === "cancelled" && !window.confirm("Cancelar este pedido e liberar o estoque?")) return;
+    if (cancelled && !window.confirm(`Reabrir o pedido como “${target.label}”? Use quando o cliente pagou por fora ou depois do prazo. Os itens voltam a sair do estoque; se algum já foi vendido, a mudança é recusada.`)) return;
     if (!target.custom && target.base === "refunded" && !window.confirm("Marcar como estornado? Faça o estorno do valor no painel do Mercado Pago, se ainda não fez.")) return;
     setSaving(true);
     setMessage("");
@@ -54,6 +55,9 @@ export function OrderStatusActions({ orderId, currentLabel, choices, extendedSup
             <label className="mt-3 block text-sm text-zinc-300">Motivo (aparece no histórico e nos avisos)
               <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Ex.: cliente desistiu, produto com defeito" className="mt-2 h-11 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 text-sm text-white outline-none focus:border-dino-red" />
             </label>
+          )}
+          {cancelled && !target && (
+            <p className="mt-3 text-xs leading-5 text-zinc-500">Pedido cancelado: se o cliente pagou por fora ou depois do prazo, marque como pago. Os itens voltam a sair do estoque e o cliente recebe o e-mail de pagamento aprovado.</p>
           )}
           {target && (
             <p className="mt-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs leading-5 text-zinc-400">

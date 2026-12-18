@@ -12,7 +12,7 @@ import { customStatusSupported, extendedStatusesSupported } from "@/lib/server/s
 import { getStatusConfig } from "@/lib/server/order-status-config";
 import { getEmailTemplates } from "@/lib/server/email";
 import { customerIdForOrder, orderCountsFor } from "@/lib/server/customers";
-import { CUSTOM_STATUS_TEMPLATE, SYSTEM_EMAIL_TEMPLATE, resolveStatus, statusChoices, statusEmailTemplate } from "@/lib/order-status-config";
+import { resolveStatus, statusChangeEmail, statusChoices, statusEmailTemplate } from "@/lib/order-status-config";
 import { TONE_CLASS } from "@/lib/order-status";
 import { EMAIL_TEMPLATES } from "@/lib/email-templates";
 import { brl, paymentLabel, when, whatsappUrl } from "@/lib/admin-format";
@@ -50,8 +50,8 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
   const custom = typeof o.custom_status === "string" ? o.custom_status : null;
   const current = resolveStatus(config, status, custom);
   const choices = statusChoices(config, status, custom, { extended, customSupported }).map((c) => {
-    const key = c.system ? SYSTEM_EMAIL_TEMPLATE[c.base] : c.notifyEmail ? CUSTOM_STATUS_TEMPLATE : undefined;
-    return { code: c.code, label: c.label, tone: c.tone, base: c.base, custom: !c.system, email: Boolean(key && templates[key]?.enabled !== false) };
+    const key = statusChangeEmail(c).template;
+    return { code: c.code, label: c.label, tone: c.tone, base: c.base, custom: !c.system, email: templates[key]?.enabled !== false };
   });
 
   const off = (key: string) => (templates[key]?.enabled === false ? " (desativado)" : "");
@@ -85,7 +85,7 @@ export default async function AdminOrderDetailPage({ params }: { params: Promise
         </div>
       </div>
 
-      <OrderStatusActions orderId={id} currentLabel={current.label} choices={choices} extendedSupported={extended} />
+      <OrderStatusActions orderId={id} currentLabel={current.label} cancelled={status === "cancelled"} choices={choices} extendedSupported={extended} />
 
       {requests.length > 0 && (
         <section className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-5">
